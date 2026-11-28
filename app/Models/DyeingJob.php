@@ -14,6 +14,7 @@ class DyeingJob extends AuditedModel
             'entry_date' => 'date',
             'return_date' => 'date',
             'rate_per_kg' => 'decimal:6',
+            'enter_roll_weight' => 'boolean',
         ];
     }
 
@@ -30,5 +31,10 @@ class DyeingJob extends AuditedModel
     public function colorBlocks(): HasMany
     {
         return $this->hasMany(DyeingColorBlock::class)->orderBy('sort_order');
+    }
+
+    public function sources(): HasMany
+    {
+        return $this->hasMany(DyeingJobSource::class)->orderBy('source_lot_id')->orderBy('dia');
     }
 }

@@ -91,7 +91,12 @@ final class KnittingService
                     throw ValidationException::withMessages(['yarn_ids' => $yarns[$id]->name.' stock shortfall: '.D::scale(D::of($totals[$id])->minus($available)).' kg.']);
                 }
             }
-            $lot ??= $this->lots->create($yarns[$selected[0]], $data['entry_date']);
+            $selectedYarns = array_map(fn (int $id): Yarn => $yarns[$id], $selected);
+            if ($lot) {
+                $this->lots->rename($lot, $selectedYarns, $data['entry_date']);
+            } else {
+                $lot = $this->lots->create($selectedYarns, $data['entry_date']);
+            }
             $job->fill(['lot_id' => $lot->id, 'company_id' => $data['company_id'], 'entry_date' => $data['entry_date'], 'delivery_date' => $data['delivery_date'] ?? null, 'input_unit' => $data['input_unit'], 'rate_per_kg' => $data['rate_per_kg'] ?? null, 'notes' => $data['notes'] ?? null]);
             $job->save();
             $job->yarnLinks()->get()->each->delete();
@@ -129,7 +134,7 @@ final class KnittingService
         DB::transaction(function () use ($job): void {
             $lot = Lot::lockForUpdate()->findOrFail($job->lot_id);
             $job = KnittingJob::lockForUpdate()->findOrFail($job->id);
-            if ($lot->dyeingJobs()->exists()) {
+            if ($lot->dyeingJobs()->exists() || $lot->mergedDyeingSources()->whereHas('dyeingJob')->exists()) {
                 throw ValidationException::withMessages(['job' => 'A lot with an active dyeing job cannot be deleted.']);
             }
             Yarn::whereIn('id', $job->yarnLinks()->pluck('yarn_id'))->orderBy('id')->lockForUpdate()->get();

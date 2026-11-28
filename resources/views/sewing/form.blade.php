@@ -120,7 +120,7 @@
                                                     <input type="hidden" :name="`rows[${rows.indexOf(selectedRow(sourceItem))}][group_key]`" x-model="selectedRow(sourceItem).group_key">
                                                 </template>
                                             </td>
-                                            <td style="text-align: left;"><strong x-text="sourceItem.lot"></strong></td>
+                                            <td style="text-align: left;"><strong x-text="sourceItem.lot"></strong><span class="hint block text-[11px]" x-show="sourceItem.batch_number" x-text="'Batch ' + sourceItem.batch_number"></span></td>
                                             <td style="text-align: left;"><span class="pill" x-text="'DIA ' + sourceItem.dia"></span></td>
                                             <td class="number" style="text-align: right;">
                                                 <div class="sewing-available-quantity">

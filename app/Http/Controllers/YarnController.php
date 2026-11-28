@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StockRequest;
 use App\Http\Requests\YarnRequest;
+use App\Models\DyeingJob;
+use App\Models\KnittingJob;
 use App\Models\Setting;
 use App\Models\Yarn;
 use App\Modules\Yarn\StockLedger;
 use App\Modules\Yarn\UnitConverter;
 use App\Modules\Yarn\YarnService;
 use App\Support\Decimal;
+use App\Support\JobTotals;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -60,7 +63,61 @@ class YarnController extends Controller
             'in_stock_count' => $inStockCount,
         ];
 
-        return view('yarns.index', compact('yarns', 'metrics'));
+        $knittingJobs = KnittingJob::with(['lot', 'company', 'yarnLinks.yarn', 'diaRows'])
+            ->when($request->q, fn ($query) => $query->where(function ($query) use ($request): void {
+                $query->whereHas('lot', fn ($query) => $query->where('lot_number', 'like', '%'.$request->q.'%'))
+                    ->orWhereHas('company', fn ($query) => $query->where('name', 'like', '%'.$request->q.'%'))
+                    ->orWhereHas('yarnLinks.yarn', fn ($query) => $query->where('name', 'like', '%'.$request->q.'%'));
+            }))
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        $knittingInput = '0';
+        $knittingOutput = '0';
+        foreach ($knittingJobs as $job) {
+            $t = JobTotals::knitting($job);
+            $knittingInput = (string) Decimal::of($knittingInput)->plus($t['input']);
+            $knittingOutput = (string) Decimal::of($knittingOutput)->plus($t['output']);
+        }
+        $knittingTotals = [
+            'input_kg' => Decimal::scale($knittingInput),
+            'output_kg' => Decimal::scale($knittingOutput),
+        ];
+
+        $dyeingJobs = DyeingJob::with(['lot', 'company', 'colorBlocks.color', 'colorBlocks.rows', 'sources.sourceLot'])
+            ->when($request->q, fn ($query) => $query->where(function ($query) use ($request): void {
+                $query->whereHas('lot', fn ($query) => $query->where('lot_number', 'like', '%'.$request->q.'%'))
+                    ->orWhereHas('company', fn ($query) => $query->where('name', 'like', '%'.$request->q.'%'))
+                    ->orWhereHas('colorBlocks.color', fn ($query) => $query->where('name', 'like', '%'.$request->q.'%'));
+            }))
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        $dyeingGiven = '0';
+        $dyeingReturned = '0';
+        foreach ($dyeingJobs as $job) {
+            $t = JobTotals::dyeing($job->colorBlocks->flatMap->rows);
+            $dyeingGiven = (string) Decimal::of($dyeingGiven)->plus($t['given']);
+            $dyeingReturned = (string) Decimal::of($dyeingReturned)->plus($t['returned']);
+        }
+        $dyeingTotals = [
+            'given_kg' => Decimal::scale($dyeingGiven),
+            'returned_kg' => Decimal::scale($dyeingReturned),
+        ];
+
+        $activeTab = in_array($request->tab, ['yarn', 'knitting', 'dyeing'], true) ? $request->tab : 'yarn';
+
+        return view('yarns.index', compact(
+            'yarns',
+            'metrics',
+            'knittingJobs',
+            'knittingTotals',
+            'dyeingJobs',
+            'dyeingTotals',
+            'activeTab',
+        ));
     }
 
     public function create(): View
@@ -85,9 +142,9 @@ class YarnController extends Controller
 
     public function store(YarnRequest $request, YarnService $service): RedirectResponse
     {
-        $yarn = $service->save($request->validated());
+        $service->save($request->validated());
 
-        return to_route('yarns.show', $yarn)->with('status', 'Yarn and opening stock recorded.');
+        return to_route('yarns.index')->with('status', 'Yarn and opening stock recorded.');
     }
 
     public function update(YarnRequest $request, Yarn $yarn, YarnService $service): RedirectResponse
@@ -115,7 +172,7 @@ class YarnController extends Controller
     {
         $service->addStock($yarn, $request->validated());
 
-        return to_route('yarns.show', $yarn)->with('status', 'Stock purchase recorded.');
+        return to_route('yarns.index')->with('status', 'Stock purchase recorded.');
     }
 
     public function destroy(Yarn $yarn, YarnService $service): RedirectResponse

@@ -18,7 +18,7 @@
     @php
         $grandPieces = \App\Support\Decimal::sum($entries->pluck('pieces'));
         $grandDozens = \App\Support\CuttingQuantity::dozens($grandPieces);
-        $sectionNames = ['body' => 'Body', 'neck' => 'Neck', 'rib' => 'Rib'];
+        $sectionNames = ['body' => 'Body', 'neck' => 'Neck', 'cutting' => 'Underpants'];
     @endphp
 
     <div class="staff-dashboard space-y-6">

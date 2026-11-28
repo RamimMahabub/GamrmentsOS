@@ -56,7 +56,7 @@
                         </div>
                         <div class="text-[11px] text-muted space-y-0.5">
                             <div class="flex items-center justify-between">
-                                <span>Uncut rolls:</span>
+                                <span>{{ $dLot->tracksRollWeights() ? 'Uncut rolls:' : 'Uncut fabric:' }}</span>
                                 <strong class="{{ $hasRemainingRolls ? 'text-amber-700' : 'text-emerald-700' }}">
                                     {{ $hasRemainingRolls ? 'Remaining' : 'None (All cut)' }}
                                 </strong>
@@ -70,7 +70,7 @@
                         </div>
                         <div class="pt-1.5 border-t border-line/60 flex items-center justify-between gap-2">
                             @if($dLot->is_dispatched)
-                                <span class="text-[10px] text-emerald-800 font-medium">Finished: {{ $dLot->dispatched_at?->format('d M Y') ?? 'Done' }}</span>
+                                <span class="text-[10px] text-emerald-800 font-medium">Finished: {{ $dLot->dispatched_at?->format('d/m/y') ?? 'Done' }}</span>
                                 <form method="POST" action="{{ route('lots.undispatch', $dLot) }}" class="inline">
                                     @csrf
                                     <button type="submit" class="text-[10px] text-muted hover:text-ink font-semibold underline" onclick="return confirm('Reopen lot {{ $dLot->lot_number }}?')">
@@ -171,7 +171,7 @@
                         @endphp
                         <tr>
                             <td class="font-medium text-ink text-xs">
-                                {{ $job->packing_date->format('d/m/Y') }}
+                                {{ $job->packing_date->format('d/m/y') }}
                             </td>
                             <td>
                                 <span class="font-medium text-ink text-xs">{{ $job->staff->name }}</span>

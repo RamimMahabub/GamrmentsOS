@@ -287,3 +287,71 @@ test('automatic rate outside storage precision is invalid before submit', () => 
  const result = cuttingRow({dozens: '0.001', weight_per_dozen: '', weight_unit: 'kg', remaining_fabric: '0'}, {...roll, weight_kg: '100000000000'});
  assert.equal(result.invalid, true);
 });
+
+test('neck cutting defaults to DIA-level selection and distributes quantity across body batches without roll-wise mode', () => {
+ const available = [
+  {id: 1, source_body_row_id: 101, lot_id: 5, lot: 'SU-261126', color: 'black', color_hex: '#111111', dia: 32, number: '32BLACK01', pieces: '80.000', body_pieces: '80.000', dozens: '6.667', body_dozens: '6.667', weight_kg: '3.326', body_weight_kg: '3.326'},
+  {id: 2, source_body_row_id: 102, lot_id: 5, lot: 'SU-261126', color: 'black', color_hex: '#111111', dia: 32, number: '32BLACK02', pieces: '80.000', body_pieces: '80.000', dozens: '6.667', body_dozens: '6.667', weight_kg: '3.326', body_weight_kg: '3.326'},
+ ];
+ const form = cuttingFactories.cuttingForm({isNeck: true, available, rows: [], canRecordResults: false});
+ form.init();
+ assert.equal(form.selectByRoll, false);
+ form.lot = '5';
+ form.changeLot();
+ const diaRolls = form.colorGroups[0].dias[0].rolls;
+
+ // Enter 10 dozen (= 120 pieces) across two 80-piece batches -> 80 + 40
+ const input = form.diaNeckInput('black', '32');
+ input.dozens = '10';
+ input.pieces = '0';
+ form.setDiaNeckQuantity('black', '32', diaRolls);
+ assert.equal(form.invalid, false);
+ assert.equal(form.rows.length, 2);
+ assert.equal(form.rows[0].pieces, '80.000');
+ assert.equal(form.rows[1].pieces, '40.000');
+ assert.equal(form.selectedQuantityForDia(diaRolls), '10 dozen');
+ assert.equal(form.selectedBatches[0].quantity, '10 dozen');
+
+ // Exceeding available (14 dozen = 168 > 160) marks form invalid with error
+ input.dozens = '14';
+ input.pieces = '0';
+ form.setDiaNeckQuantity('black', '32', diaRolls);
+ assert.equal(form.invalid, true);
+ assert.ok(form.diaNeckErrors[form.diaWeightKey('black', '32')]);
+
+ // Full fills exact available (13 dozen 4 pc = 160 pieces)
+ form.fillFullDiaNeck('black', '32', diaRolls);
+ assert.equal(form.invalid, false);
+ assert.equal(input.dozens, '13');
+ assert.equal(input.pieces, '4');
+ assert.equal(form.selectedQuantityForDia(diaRolls), '13 dozen 4 pc');
+
+ // Edit mode groupedRows + applyGroupResult updates batches cleanly
+ form.canRecordResults = true;
+ form.initGroupInputs();
+ const key = '5:black:32';
+ form.groupInputs[key].dozens = '5';
+ form.groupInputs[key].pieces = '0';
+ form.applyGroupResult(key);
+ assert.equal(form.rows.length, 1);
+ assert.equal(form.rows[0].pieces, '60.000');
+ assert.equal(form.invalid, false);
+
+ // Clear removes DIA selection
+ form.clearDiaNeck('black', '32', diaRolls);
+ assert.equal(form.rows.length, 0);
+});
+
+test('lots without enter_roll_weight disable roll-wise mode across cutting', () => {
+ const available = [
+  {id: 1, lot_id: 9, lot: 'SP-261126', color: 'black', dia: 32, number: '32BLACK', weight_kg: '183.708', tracks_roll_weights: false},
+ ];
+ const form = cuttingFactories.cuttingForm({isNeck: false, available, rows: [], canRecordResults: false});
+ form.init();
+ form.lot = '9';
+ form.changeLot();
+ assert.equal(form.lotTracksRolls, false);
+ assert.equal(form.showRollMode, false);
+ form.selectByRoll = true;
+ assert.equal(form.showRollMode, false);
+});

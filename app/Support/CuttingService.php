@@ -62,11 +62,12 @@ final class CuttingService
                 $seen[$roll->id] = true;
                 $inputWeight = $source?->cut_weight_kg ?? $roll->weight_kg;
                 if (! $isNeck) {
-                    $usedWeight = CuttingJobRoll::where('roll_id', $roll->id)
+                    $existingRollRows = CuttingJobRoll::where('roll_id', $roll->id)
                         ->whereIn('cutting_type', ['body', 'cutting', 'rib'])
                         ->when($job, fn ($q) => $q->where('cutting_job_id', '!=', $job->id))
                         ->lockForUpdate()
-                        ->sum('roll_weight_kg');
+                        ->get(['roll_weight_kg', 'remaining_fabric_kg']);
+                    $usedWeight = Decimal::scale(Decimal::of(Decimal::sum($existingRollRows->pluck('roll_weight_kg')))->minus(Decimal::sum($existingRollRows->pluck('remaining_fabric_kg'))));
                     $availableRollWeight = Decimal::scale(Decimal::of($roll->weight_kg)->minus($usedWeight));
                     if (! Decimal::of($availableRollWeight)->isPositive()) {
                         throw ValidationException::withMessages(['rows.'.$index.'.roll_id' => 'Roll '.$roll->number.' has no remaining fabric available.']);
@@ -158,7 +159,7 @@ final class CuttingService
                     throw ValidationException::withMessages(['rows.'.$index.'.'.($isNeck ? 'weight_per_dozen' : 'remaining_fabric') => ($isNeck ? 'Body batch' : 'Roll').' '.$roll->number.': cut weight plus remaining fabric exceeds its '.$inputWeight.' kg input weight.']);
                 }
                 $scrap = Decimal::scale(Decimal::of($inputWeight)->minus($cut)->minus($remainingKg));
-                $waste = Decimal::scale(Decimal::of($scrap)->plus($remainingKg));
+                $waste = $scrap;
                 $computed[] = [
                     'roll_id' => $roll->id,
                     'source_body_row_id' => $source?->id,
@@ -186,9 +187,37 @@ final class CuttingService
                 $this->protectBodyBatches($job, $computed, $data['cutting_date']);
             }
             $job ??= new CuttingJob;
-            $job->fill(['cutting_type' => $type, 'cutting_date' => $data['cutting_date'], 'staff_id' => $staff->id, 'rate_per_dozen' => $data['rate_per_dozen'] ?? null, 'notes' => $data['notes'] ?? null])->save();
+            $job->fill(['cutting_type' => $type, 'cutting_date' => $data['cutting_date'], 'staff_id' => $staff->id, 'rate_per_dozen' => $data['rate_per_dozen'] ?? null, 'notes' => $data['notes'] ?? null]);
+            if ($isNeck) {
+                // Neck cutting inherits its batch number from the body cutting batch(es), never from the neck cutting date.
+                $bodyBatches = collect($computed)
+                    ->map(function (array $row) use ($sources): ?string {
+                        $bodySource = $sources->get($row['source_body_row_id']);
+
+                        return $bodySource ? ($bodySource->batch_number ?? $bodySource->job?->batch_number) : null;
+                    })
+                    ->filter()
+                    ->unique()
+                    ->values();
+                $job->batch_number = $bodyBatches->count() === 1 ? $bodyBatches->first() : null;
+            } else {
+                $batchLotIds = array_values(array_unique(array_filter(array_column($computed, 'lot_id'))));
+                if (! $job->batch_number) {
+                    $job->batch_number = CuttingBatch::make($data['cutting_date'], $batchLotIds);
+                } else {
+                    // The number follows the fabric and cutting date until a later station has used it.
+                    $refreshed = CuttingBatch::make($data['cutting_date'], $batchLotIds, $job->id);
+                    if ($refreshed !== $job->batch_number && ! CuttingBatch::isInUse($job->batch_number, $job->id)) {
+                        $job->batch_number = $refreshed;
+                    }
+                }
+            }
+            $job->save();
             $job->rows()->whereNotIn('roll_id', array_column($computed, 'roll_id'))->delete();
             foreach ($computed as $attributes) {
+                // Neck rows are tracked under the batch of the body cutting they were cut from.
+                $bodySource = $isNeck ? $sources->get($attributes['source_body_row_id']) : null;
+                $attributes['batch_number'] = $bodySource ? ($bodySource->batch_number ?? $bodySource->job?->batch_number) : $job->batch_number;
                 $job->rows()->updateOrCreate(['roll_id' => $attributes['roll_id']], $attributes);
             }
             Lot::syncCurrentStageFor($lotIds);

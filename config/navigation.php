@@ -2,13 +2,10 @@
 
 return [
     ['label' => 'Dashboard', 'route' => 'dashboard', 'active' => 'dashboard', 'icon' => 'grid'],
-    ['label' => 'Yarn Inventory', 'route' => 'yarns.index', 'active' => 'yarns.*', 'icon' => 'spool'],
-    ['label' => 'Knitting', 'route' => 'knitting-jobs.index', 'active' => 'knitting-jobs.*', 'icon' => 'layers'],
-    ['label' => 'Dyeing', 'route' => 'dyeing-jobs.index', 'active' => 'dyeing-jobs.*', 'icon' => 'drop'],
-    ['label' => 'Fabric & Rolls', 'route' => 'fabric.index', 'active' => 'fabric.*', 'icon' => 'roll'],
-    ['label' => 'Cutting', 'route' => 'cutting.body.index', 'active' => 'cutting.*', 'icon' => 'scissors'],
-    ['label' => 'Sewing', 'route' => 'sewing-jobs.index', 'active' => 'sewing-jobs.*', 'icon' => 'factory'],
+    ['label' => 'সুতা · নিটিং · ডাইং · কাপড়', 'sublabel' => 'Yarn · Knitting · Dyeing · Fabric', 'route' => 'yarns.index', 'active' => ['yarns.*', 'knitting-jobs.*', 'dyeing-jobs.*', 'fabric.*'], 'icon' => 'spool'],
+    ['label' => 'কাটিং · সুইং · আয়রন', 'sublabel' => 'Cutting · Sewing · Iron', 'route' => 'cutting.body.index', 'active' => ['cutting.*', 'sewing-jobs.*'], 'icon' => 'scissors'],
     ['label' => 'Packing', 'route' => 'packing-jobs.index', 'active' => 'packing*', 'icon' => 'package'],
+    ['label' => 'Cutting Batches', 'sublabel' => 'Track cutting day to packing', 'route' => 'cutting-batches.index', 'active' => 'cutting-batches.*', 'icon' => 'layers'],
     ['label' => 'Staffs', 'route' => 'staffs.index', 'active' => 'staffs.*', 'icon' => 'users'],
     ['label' => 'Expenses', 'route' => 'expenses.index', 'active' => 'expenses.*', 'icon' => 'receipt'],
     ['label' => 'Companies', 'route' => 'companies.index', 'active' => 'companies.*', 'icon' => 'building'],

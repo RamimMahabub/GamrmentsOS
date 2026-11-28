@@ -26,6 +26,6 @@ class StaffTest extends TestCase
     public function test_required_fields_and_authentication(): void
     {
         $this->get(route('staffs.index'))->assertRedirect(route('login'));
-        $this->actingAs(User::factory()->create())->post(route('staffs.store'), [])->assertSessionHasErrors(['name', 'phone', 'role', 'is_active']);
+        $this->actingAs(User::factory()->create())->post(route('staffs.store'), [])->assertSessionHasErrors(['name', 'role', 'is_active'])->assertSessionDoesntHaveErrors(['phone']);
     }
 }

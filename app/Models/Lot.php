@@ -21,10 +21,29 @@ class Lot extends AuditedModel
         return in_array($this->product_type, ['boxer', 'underwear'], true);
     }
 
+    public function isMergedDyeing(): bool
+    {
+        return $this->fabric_source === 'merged_dyeing';
+    }
+
+    public function tracksRollWeights(): bool
+    {
+        if ($this->fabric_source === 'market_purchase') {
+            return $this->enter_roll_weight ?? true;
+        }
+
+        if ($this->relationLoaded('dyeingJobs')) {
+            return $this->dyeingJobs->contains(fn (DyeingJob $job): bool => (bool) $job->enter_roll_weight);
+        }
+
+        return $this->dyeingJobs()->where('enter_roll_weight', true)->exists();
+    }
+
     protected function casts(): array
     {
         return [
             'lot_date' => 'date',
+            'enter_roll_weight' => 'boolean',
             'is_dispatched' => 'boolean',
             'dispatched_at' => 'datetime',
             'carrying_cost_per_dozen' => 'decimal:6',
@@ -57,6 +76,11 @@ class Lot extends AuditedModel
         return $this->hasMany(DyeingJob::class);
     }
 
+    public function mergedDyeingSources(): HasMany
+    {
+        return $this->hasMany(DyeingJobSource::class, 'source_lot_id');
+    }
+
     public function expenses(): HasMany
     {
         return $this->hasMany(FactoryExpense::class);
@@ -82,7 +106,7 @@ class Lot extends AuditedModel
             $stage = 'sewing';
         } elseif ($this->cuttingRows()->exists()) {
             $stage = 'cutting';
-        } elseif ($this->dyeingJobs()->exists()) {
+        } elseif ($this->dyeingJobs()->exists() || $this->mergedDyeingSources()->whereHas('dyeingJob')->exists()) {
             $stage = 'dyeing';
         } else {
             $stage = $this->fabric_source === 'market_purchase' ? 'cutting' : 'knitting';

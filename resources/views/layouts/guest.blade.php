@@ -68,7 +68,7 @@
                         </span>
                         <div>
                             <div class="text-xs font-semibold text-white">Cutting Section</div>
-                            <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">Body, Neck, and Rib cutting batches</div>
+                            <div class="text-[11px] text-neutral-400 leading-tight mt-0.5">Body, Neck, and Underpants cutting batches</div>
                         </div>
                     </div>
                 </div>

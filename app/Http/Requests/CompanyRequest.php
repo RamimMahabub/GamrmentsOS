@@ -3,7 +3,6 @@
 namespace App\Http\Requests;
 
 use App\Models\Company;
-use Illuminate\Validation\Rule;
 
 class CompanyRequest extends ManufacturingRequest
 {
@@ -19,12 +18,11 @@ class CompanyRequest extends ManufacturingRequest
             'default_knitting_rate_per_kg' => ['nullable', 'numeric', 'min:0'],
             'default_dyeing_rate_per_kg' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:10000'],
-            'contacts' => ['required', 'array'],
+            'contacts' => ['nullable', 'array'],
         ];
         foreach (['manager', 'operator', 'dyeing_master'] as $role) {
-            $required = $role === 'dyeing_master' ? $this->boolean('is_dyeing') : $this->boolean('is_knitting');
-            $rules['contacts.'.$role.'.name'] = [Rule::requiredIf($required), 'nullable', 'string', 'max:255'];
-            $rules['contacts.'.$role.'.phone'] = [Rule::requiredIf($required), 'nullable', 'string', 'max:32', 'regex:/^\+?[\d\s().-]{6,31}$/', function ($attribute, $value, $fail): void {
+            $rules['contacts.'.$role.'.name'] = ['nullable', 'string', 'max:255'];
+            $rules['contacts.'.$role.'.phone'] = ['nullable', 'string', 'max:32', 'regex:/^\+?[\d\s().-]{6,31}$/', function ($attribute, $value, $fail): void {
                 if (is_string($value) && strlen(preg_replace('/\D/', '', $value)) < 6) {
                     $fail('Enter a phone number with at least six digits.');
                 }

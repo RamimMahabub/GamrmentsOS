@@ -225,6 +225,7 @@
                                             </td>
                                             <td>
                                                 <strong x-text="batch.lot"></strong>
+                                    <span class="hint block text-[11px]" x-show="batch.batch_number" x-text="'Batch ' + batch.batch_number"></span>
                                                 <span class="hint block text-[11px]" x-text="batch.source_step"></span>
                                             </td>
                                             <td>

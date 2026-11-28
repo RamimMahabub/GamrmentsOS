@@ -24,6 +24,8 @@ final class LotCostCalculator
             'dyeingJobs.company',
             'dyeingJobs.colorBlocks.color',
             'dyeingJobs.colorBlocks.rows',
+            'dyeingJobs.sources.sourceLot.knittingJob.company',
+            'dyeingJobs.sources.sourceLot.knittingJob.diaRows.yarnLines.yarn',
             'cuttingRows.job',
             'cuttingRows.roll.dyeingRow.colorBlock.color',
             'sewingRows.job',
@@ -74,6 +76,51 @@ final class LotCostCalculator
                     'cost' => $lineCost,
                 ];
             }
+        } elseif ($lot->isMergedDyeing()) {
+            $sources = $lot->dyeingJobs->flatMap->sources;
+            foreach ($sources as $source) {
+                $sourceLot = $source->sourceLot;
+                $sourceKnitting = $sourceLot?->knittingJob;
+                if (! $sourceKnitting) {
+                    continue;
+                }
+                $diaRow = $sourceKnitting->diaRows->firstWhere('dia', $source->dia);
+                if (! $diaRow || ! Decimal::of($diaRow->output_fabric_kg ?? '0')->isPositive()) {
+                    continue;
+                }
+                $outputKg = $diaRow->output_fabric_kg;
+                $contributedKg = $source->given_fabric_kg ?? '0';
+                $isFullDia = Decimal::of($contributedKg)->isEqualTo($outputKg);
+
+                foreach ($diaRow->yarnLines as $line) {
+                    $yarn = $line->yarn;
+                    $price = $yarn?->price_per_kg;
+                    $rawQty = $line->quantity_kg ?? '0';
+                    $qty = $isFullDia
+                        ? Decimal::scale($rawQty)
+                        : Decimal::scale(Decimal::of($rawQty)->multipliedBy($contributedKg)->dividedBy($outputKg, 6, RoundingMode::HalfUp));
+
+                    if (! $price || Decimal::of($price)->isZero()) {
+                        $missingRates[] = 'Yarn price for '.($yarn->name ?? 'DIA '.$diaRow->dia);
+                        $lineCost = '0';
+                    } else {
+                        $lineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
+                    }
+
+                    $yarnCost = Decimal::scale(Decimal::of($yarnCost)->plus($lineCost), 2);
+
+                    $yarnDetails[] = [
+                        'source_lot' => $sourceLot->lot_number,
+                        'dia' => $diaRow->dia,
+                        'yarn_id' => $yarn?->id,
+                        'yarn_name' => $yarn?->name ?? 'Unknown Yarn',
+                        'yarn_type' => $yarn?->yarn_type ?? '',
+                        'quantity_kg' => $qty,
+                        'price_per_kg' => $price ?? '0',
+                        'cost' => $lineCost,
+                    ];
+                }
+            }
         } else {
             if ($knittingJob) {
                 foreach ($knittingJob->diaRows as $diaRow) {
@@ -108,7 +155,35 @@ final class LotCostCalculator
         // 3. Mill Labor: Knitting Cost
         $knittingCost = '0';
         $knittingDetails = [];
-        if ($knittingJob) {
+        if ($lot->isMergedDyeing()) {
+            $sources = $lot->dyeingJobs->flatMap->sources;
+            foreach ($sources as $source) {
+                $sourceLot = $source->sourceLot;
+                $sourceKnitting = $sourceLot?->knittingJob;
+                if (! $sourceKnitting) {
+                    continue;
+                }
+                $kRate = $sourceKnitting->rate_per_kg
+                    ?: $sourceKnitting->company?->default_knitting_rate_per_kg
+                    ?: Setting::getValue('default_knitting_rate_per_kg', '0');
+
+                if (! $kRate || Decimal::of($kRate)->isZero()) {
+                    $missingRates[] = 'Knitting rate per kg ('.$sourceKnitting->company?->name.')';
+                }
+
+                $weight = $source->given_fabric_kg ?? '0';
+                $lineCost = Decimal::scale(Decimal::of($weight)->multipliedBy($kRate ?: '0'), 2);
+                $knittingCost = Decimal::scale(Decimal::of($knittingCost)->plus($lineCost), 2);
+
+                $knittingDetails[] = [
+                    'source_lot' => $sourceLot->lot_number,
+                    'dia' => $source->dia,
+                    'output_kg' => $weight,
+                    'rate_per_kg' => $kRate ?: '0',
+                    'cost' => $lineCost,
+                ];
+            }
+        } elseif ($knittingJob) {
             $kRate = $knittingJob->rate_per_kg
                 ?: $knittingJob->company?->default_knitting_rate_per_kg
                 ?: Setting::getValue('default_knitting_rate_per_kg', '0');

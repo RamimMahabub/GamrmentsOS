@@ -8,6 +8,7 @@ use App\Models\Lot;
 use App\Models\SewingJob;
 use App\Models\SewingJobRow;
 use App\Models\Staff;
+use App\Support\CuttingBatch;
 use App\Support\Decimal;
 use App\Support\SewingService;
 use App\Support\UnderpantsSewingConfig;
@@ -234,7 +235,7 @@ class SewingJobController extends Controller
 
         $jobId = $job->id;
 
-        $available = CuttingJobRoll::with(['job', 'lot'])->whereIn('cutting_type', ['body', 'cutting', 'neck'])->whereHas('job')->get()->groupBy(fn (CuttingJobRoll $row): string => $row->lot_id.':'.$row->color.':'.$row->dia)->map(function (Collection $group, string $key) use ($step, $jobId, $workflow): ?array {
+        $available = CuttingJobRoll::with(['job', 'lot'])->whereIn('cutting_type', ['body', 'cutting', 'neck'])->whereHas('job')->get()->groupBy(fn (CuttingJobRoll $row): string => CuttingBatch::key($row->lot_id, (string) $row->color, $row->dia, $row->batch_number))->map(function (Collection $group, string $key) use ($step, $jobId, $workflow): ?array {
             $firstRoll = $group->first();
             if (! $firstRoll || ! $firstRoll->lot) {
                 return null;
@@ -296,6 +297,8 @@ class SewingJobController extends Controller
                 'group_key' => $key,
                 'lot_id' => $firstRoll->lot_id,
                 'lot' => $firstRoll->lot->lot_number,
+                'batch_number' => $firstRoll->batch_number,
+                'batch_date' => $group->firstWhere('cutting_type', 'body')?->job?->cutting_date?->format('d/m/y') ?? $firstRoll->job?->cutting_date?->format('d/m/y'),
                 'product_type' => $firstRoll->lot->product_type,
                 'color' => $firstRoll->color,
                 'dia' => $firstRoll->dia,

@@ -8,6 +8,7 @@ use App\Models\SewingJob;
 use App\Models\SewingJobRow;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -45,8 +46,16 @@ class SewingService
         return $lot->isUnderpants() ? self::getUnderpantsFlow() : self::getSandoFlow();
     }
 
+    /** Cutting rows (body / cutting / neck) that belong to one lot + color + DIA + cutting batch. */
+    private static function cuttingRows(int|string $lotId, string $color, int|string $dia, ?string $batch): Builder
+    {
+        return CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)
+            ->when($batch !== null, fn ($q) => $q->where('batch_number', $batch));
+    }
+
     public static function getCompletedPieces(string $groupKey, string $step, ?int $excludeJobId = null): BigDecimal
     {
+        $groupKey = CuttingBatch::normalizeKey($groupKey);
         $query = SewingJobRow::query()->where('group_key', $groupKey)
             ->when($excludeJobId, fn ($q) => $q->where('sewing_job_id', '!=', $excludeJobId));
 
@@ -71,6 +80,7 @@ class SewingService
 
     public static function getStepUsedPieces(string $groupKey, string $step, ?int $excludeJobId = null): BigDecimal
     {
+        $groupKey = CuttingBatch::normalizeKey($groupKey);
         $query = SewingJobRow::query()->where('group_key', $groupKey)
             ->when($excludeJobId, fn ($q) => $q->where('sewing_job_id', '!=', $excludeJobId));
 
@@ -95,15 +105,16 @@ class SewingService
             return Decimal::of('0');
         }
 
-        [$lotId, $color, $dia] = explode(':', $groupKey, 3);
+        $groupKey = CuttingBatch::normalizeKey($groupKey);
+        ['lot_id' => $lotId, 'color' => $color, 'dia' => $dia, 'batch' => $batch] = CuttingBatch::parseKey($groupKey);
 
         if ($stepIndex === 0) {
             if ($isUnderpants) {
-                $cutRows = CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)->where('cutting_type', 'cutting')->get();
+                $cutRows = self::cuttingRows($lotId, $color, $dia, $batch)->where('cutting_type', 'cutting')->get();
                 $capacity = Decimal::of(Decimal::sum($cutRows->map(fn ($r) => $r->pieces ?? (string) Decimal::of($r->dozens)->multipliedBy(12))));
             } else {
-                $bodyRows = CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)->where('cutting_type', 'body')->get();
-                $neckRows = CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)->where('cutting_type', 'neck')->get();
+                $bodyRows = self::cuttingRows($lotId, $color, $dia, $batch)->where('cutting_type', 'body')->get();
+                $neckRows = self::cuttingRows($lotId, $color, $dia, $batch)->where('cutting_type', 'neck')->get();
                 $bPcs = Decimal::of(Decimal::sum($bodyRows->map(fn ($r) => $r->pieces ?? (string) Decimal::of($r->dozens)->multipliedBy(12))));
                 $nPcs = Decimal::of(Decimal::sum($neckRows->map(fn ($r) => $r->pieces ?? (string) Decimal::of($r->dozens)->multipliedBy(12))));
                 $capacity = $bPcs->isLessThan($nPcs) ? $bPcs : $nPcs;
@@ -135,17 +146,18 @@ class SewingService
             $job->rows()->delete();
 
             foreach ($data['rows'] as $row) {
-                [$lotId, $color, $dia] = explode(':', $row['group_key'], 3);
+                $row['group_key'] = CuttingBatch::normalizeKey($row['group_key'], true);
+                ['lot_id' => $lotId, 'color' => $color, 'dia' => $dia, 'batch' => $batch] = CuttingBatch::parseKey($row['group_key']);
                 $lot = Lot::findOrFail($lotId);
                 $isUnderpants = $lot->isUnderpants();
 
                 if ($isUnderpants) {
-                    $sources = CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)->where('cutting_type', 'cutting')->lockForUpdate()->get();
+                    $sources = self::cuttingRows($lotId, $color, $dia, $batch)->where('cutting_type', 'cutting')->lockForUpdate()->get();
                     $source = $sources->first();
                     $neck = $source;
                     abort_unless($source, 422, 'The selected sewing-ready group must have completed cutting quantities.');
                 } else {
-                    $sources = CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)->whereIn('cutting_type', ['body', 'neck'])->lockForUpdate()->get()->groupBy('cutting_type');
+                    $sources = self::cuttingRows($lotId, $color, $dia, $batch)->whereIn('cutting_type', ['body', 'neck'])->lockForUpdate()->get()->groupBy('cutting_type');
                     $source = $sources->get('body', collect())->first();
                     $neck = $sources->get('neck', collect())->first();
                     abort_unless($source && $neck, 422, 'The selected sewing-ready group must have completed body and neck quantities.');
@@ -215,6 +227,7 @@ class SewingService
 
                 $job->rows()->create([
                     'group_key' => $row['group_key'],
+                    'batch_number' => $batch ?? $source->batch_number,
                     'stage_data' => [
                         'step' => $step,
                         'dozens' => (string) $finalDozens,

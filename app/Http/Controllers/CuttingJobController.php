@@ -88,9 +88,9 @@ class CuttingJobController extends Controller
         }
 
         $available = $type === 'neck' ? collect() : ReturnedRoll::with([
-            'dyeingJob.lot',
+            'dyeingJob.lot.dyeingJobs',
             'dyeingRow.colorBlock.color',
-            'lot',
+            'lot.dyeingJobs',
             'color',
             'cuttingRows' => fn ($query) => $query->whereIn('cutting_type', ['body', 'cutting', 'rib'])->when($job->exists, fn ($query) => $query->where('cutting_job_id', '!=', $job->id)),
         ])->where('is_available', true)->where(function ($q): void {
@@ -117,7 +117,8 @@ class CuttingJobController extends Controller
                 }
             }
 
-            $usedWeight = Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg'));
+            $usedWeight = Decimal::of(Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg')))
+                ->minus(Decimal::sum($roll->cuttingRows->pluck('remaining_fabric_kg')));
             $remainingWeight = Decimal::of($roll->weight_kg)->minus($usedWeight);
             if (! $remainingWeight->isPositive()) {
                 return null;
@@ -135,17 +136,19 @@ class CuttingJobController extends Controller
                 'dia' => $roll->getEffectiveDia(),
                 'weight_kg' => Decimal::scale($remainingWeight),
                 'total_weight_kg' => Decimal::scale($roll->weight_kg),
+                'tracks_roll_weights' => $effectiveLot ? $effectiveLot->tracksRollWeights() : true,
             ];
         })->filter()->values();
         if ($type === 'neck') {
             $availability = app(NeckAvailability::class);
-            $available = CuttingJobRoll::with(['job.staff', 'lot', 'roll.dyeingRow.colorBlock.color',
+            $available = CuttingJobRoll::with(['job.staff', 'lot.dyeingJobs', 'roll.dyeingRow.colorBlock.color',
                 'roll.cuttingRows' => fn ($query) => $query->where('cutting_type', 'neck')->when($job->exists, fn ($query) => $query->where('cutting_job_id', '!=', $job->id)),
             ])->where('cutting_type', 'body')->where('dozens', '>', 0)->where('cut_weight_kg', '>', 0)->whereHas('job')
                 ->whereHas('roll', fn ($query) => $query->where('is_available', true)->whereHas('dyeingJob'))
                 ->orderBy('cutting_job_id')->orderBy('id')->get()->map(fn ($body): array => [
-                    'id' => $body->roll_id, 'source_body_row_id' => $body->id, 'body_job_id' => $body->cutting_job_id, 'body_url' => route('cutting.body.show', $body->cutting_job_id), 'body_date' => $body->job->cutting_date->format('d/m/Y'), 'body_staff' => $body->job->staff->name,
+                    'id' => $body->roll_id, 'source_body_row_id' => $body->id, 'body_job_id' => $body->cutting_job_id, 'body_url' => route('cutting.body.show', $body->cutting_job_id), 'body_date' => $body->job->cutting_date->format('d/m/y'), 'body_staff' => $body->job->staff->name, 'batch_number' => $body->batch_number ?? $body->job->batch_number,
                     'number' => $body->roll->number, 'lot_id' => $body->lot_id, 'lot' => $body->lot->lot_number, 'color' => $body->color, 'color_hex' => $body->roll->dyeingRow->colorBlock->color->hex, 'dia' => $body->dia,
+                    'tracks_roll_weights' => $body->lot ? $body->lot->tracksRollWeights() : true,
                     ...$availability->remaining($body, $body->roll->cuttingRows),
                 ])->filter(fn (array $body): bool => Decimal::of($body['pieces'])->isPositive())->values();
         }
@@ -184,7 +187,7 @@ class CuttingJobController extends Controller
     {
         $this->check($request, $cuttingJob);
 
-        return view('cutting.show', ['job' => $cuttingJob->load(['staff', 'rows.roll.dyeingRow.colorBlock.color', 'rows.lot', 'rows.sourceBodyRow.job', 'rows.neckRows.job', 'updatedBy']), 'type' => $this->type($request)]);
+        return view('cutting.show', ['job' => $cuttingJob->load(['staff', 'rows.roll.dyeingRow.colorBlock.color', 'rows.lot.dyeingJobs', 'rows.sourceBodyRow.job', 'rows.neckRows.job', 'updatedBy']), 'type' => $this->type($request)]);
     }
 
     public function destroy(Request $request, CuttingJob $cuttingJob, CuttingService $service): RedirectResponse

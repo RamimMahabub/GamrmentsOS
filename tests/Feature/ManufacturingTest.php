@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Company;
 use App\Models\DyeingJob;
 use App\Models\KnittingJob;
+use App\Models\Lot;
 use App\Models\User;
 use App\Models\Yarn;
 use App\Models\YarnStockMovement;
@@ -220,21 +221,41 @@ class ManufacturingTest extends TestCase
         $this->assertSame('-100526', $generator->base($yarn, '2026-05-10'));
         $yarn->name = ' 9 é lan ';
         $this->assertSame('ÉL-100526', $generator->base($yarn, '2026-05-10'));
+        $this->assertSame('SPSU-100526', $generator->base([
+            Yarn::factory()->make(['name' => 'Spanx']),
+            Yarn::factory()->make(['name' => 'Sudan']),
+        ], '2026-05-10'));
     }
 
     public function test_multiple_yarns_are_totaled_and_reconciled_separately(): void
     {
         $company = Company::factory()->create();
         $first = Yarn::factory()->withStock('100.000')->create(['name' => 'Sudan']);
-        $second = Yarn::factory()->withStock('100.000')->create();
+        $second = Yarn::factory()->withStock('100.000')->create(['name' => 'Spanx']);
         $data = $this->knittingData($first, $company, '50.000', [32]);
         $data['yarn_ids'][] = $second->id;
         $data['rows'][0]['quantities'][$second->id] = '25.000';
         $this->post('/knitting-jobs', $data)->assertSessionHasNoErrors();
         $job = KnittingJob::first();
+        $this->assertSame('SUSP-100526', $job->lot->lot_number);
         $this->assertSame('75.000', $job->diaRows->first()->input_kg);
         $this->assertSame('50.000', app(StockLedger::class)->balance($first));
         $this->assertSame('75.000', app(StockLedger::class)->balance($second));
+    }
+
+    public function test_editing_a_knitting_job_renames_its_existing_lot_for_all_selected_yarns(): void
+    {
+        $company = Company::factory()->create();
+        $first = Yarn::factory()->withStock('100.000')->create(['name' => 'Sudan']);
+        $second = Yarn::factory()->withStock('100.000')->create(['name' => 'Spanx']);
+        $job = app(KnittingService::class)->save($this->knittingData($first, $company, '50.000', [32]));
+
+        $data = $this->knittingData($first, $company, '50.000', [32]);
+        $data['yarn_ids'][] = $second->id;
+        $data['rows'][0]['quantities'][$second->id] = '25.000';
+        app(KnittingService::class)->save($data, $job);
+
+        $this->assertSame('SUSP-100526', Lot::findOrFail($job->lot_id)->lot_number);
     }
 
     public function test_confirmed_added_mass_preserves_large_negative_waste_at_database_precision(): void

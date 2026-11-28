@@ -4,205 +4,201 @@
             <div>
                 <h1 class="text-xl font-bold tracking-tight text-ink">
                     @if($type === 'rib' && ($product ?? '') === 'underpants')
-                        Underpants Rib Cutting
+                        কাটিং খাতা · Underpants Rib Cutting
                     @elseif($type === 'rib')
-                        Sando Rib Cutting
+                        কাটিং খাতা · Sando Rib Cutting
                     @elseif($type === 'cutting')
-                        Underpants Cutting
+                        কাটিং খাতা · Underpants Cutting
+                    @elseif($type === 'body')
+                        কাটিং খাতা · Body Cutting
+                    @elseif($type === 'neck')
+                        কাটিং খাতা · Neck Cutting
                     @else
-                        Cutting ({{ ucfirst($type) }})
+                        কাটিং খাতা · Cutting ({{ ucfirst($type) }})
                     @endif
                 </h1>
-                <p class="text-xs text-muted">Transform fabric rolls into precision panels, necks, and rib batches.</p>
+                <p class="text-xs text-muted">Cutting Ledger</p>
             </div>
-            <a class="btn btn-primary btn-xs" href="{{ route('cutting.'.$type.'.create', ($type === 'rib' && ($product ?? '') === 'underpants') ? ['product' => 'underpants'] : []) }}">
-                <x-icon name="plus" class="h-3 w-3"/>
-                Add {{ ($type === 'rib' && ($product ?? '') === 'underpants') ? 'Underpants Rib' : ucfirst($type) }} Job
+            <a class="btn btn-primary" href="{{ route('cutting.'.$type.'.create', ($type === 'rib' && ($product ?? '') === 'underpants') ? ['product' => 'underpants'] : []) }}">
+                <x-icon name="plus" class="h-4 w-4"/>
+                নতুন কাটিং · Add {{ ($type === 'rib' && ($product ?? '') === 'underpants') ? 'Underpants Rib' : ucfirst($type) }}
             </a>
         </div>
     </x-slot>
 
-    <!-- Cutting Workflow Interactive Step Tabs -->
+    <div class="mb-3">
+        <div class="stage-tabs">
+            <span class="stage-tab is-active">
+                <span class="stage-tab-num">১</span><span>কাটিং</span><span class="stage-tab-sub">Cutting</span>
+            </span>
+            <a href="{{ route('sewing-jobs.index') }}" class="stage-tab">
+                <span class="stage-tab-num">২</span><span>সুইং · আয়রন</span><span class="stage-tab-sub">Sewing · Iron</span>
+            </a>
+        </div>
+    </div>
+
     <x-cutting-flow :type="$type"/>
 
-    <!-- Data Panel -->
     <div class="panel shadow-2xs border border-line bg-surface rounded-xl overflow-hidden">
-        <!-- Advanced Filter Toolbar -->
-        <div class="px-3.5 py-2 border-b border-line/70 bg-gradient-to-r from-surface via-raised/30 to-surface">
+        <div class="px-4 py-2.5 border-b border-line/70 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+                <span class="text-xs font-semibold text-ink">{{ $jobs->total() }} {{ Str::plural('Job', $jobs->total()) }}</span>
+                <span class="text-[11px] text-muted ml-2">· ফেরত কাপড় মজুদে যোগ হয় · Remaining fabric returns to stock</span>
+            </div>
             <form class="flex flex-wrap items-center gap-2" method="GET">
                 @if(request('product'))
                     <input type="hidden" name="product" value="{{ request('product') }}">
                 @endif
-                <div class="flex items-center gap-1.5">
-                    <div class="relative">
-                        <label class="sr-only" for="from-date">From Date</label>
-                        <input id="from-date" type="date" name="from" value="{{ request('from') }}" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent">
-                    </div>
-                    <span class="text-xs text-muted">to</span>
-                    <div class="relative">
-                        <label class="sr-only" for="to-date">To Date</label>
-                        <input id="to-date" type="date" name="to" value="{{ request('to') }}" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent">
-                    </div>
-                </div>
-
-                <select name="staff_id" class="text-xs font-medium py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent cursor-pointer">
-                    <option value="">All Cutting Masters</option>
+                <input id="from-date" type="date" name="from" value="{{ request('from') }}" aria-label="From Date" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink">
+                <span class="text-xs text-muted">-</span>
+                <input id="to-date" type="date" name="to" value="{{ request('to') }}" aria-label="To Date" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink">
+                <select name="staff_id" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink">
+                    <option value="">সব মাস্টার · All Masters</option>
                     @foreach($staffs as $staff)
                         <option value="{{ $staff->id }}" @selected(request('staff_id')==$staff->id)>{{ $staff->name }}</option>
                     @endforeach
                 </select>
-
-                <select name="lot_id" class="text-xs font-medium py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent cursor-pointer">
-                    <option value="">All Lots</option>
+                <select name="lot_id" class="text-xs py-1 px-2 bg-surface border border-line rounded-lg text-ink">
+                    <option value="">সব লট · All Lots</option>
                     @foreach($lots as $lot)
                         <option value="{{ $lot->id }}" @selected(request('lot_id')==$lot->id)>{{ $lot->lot_number }}</option>
                     @endforeach
                 </select>
-
-                <select name="color" class="text-xs font-medium py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent cursor-pointer">
-                    <option value="">All Colors</option>
-                    @foreach($colors as $color)
-                        <option value="{{ $color }}" @selected(request('color')===$color)>{{ $color }}</option>
-                    @endforeach
-                </select>
-
-                <button type="submit" class="btn btn-secondary btn-xs">
-                    <x-icon name="sliders" class="h-3 w-3 text-accent"/>
-                    Filter
-                </button>
+                <button type="submit" class="btn btn-secondary btn-xs">খুঁজুন · Filter</button>
                 @if(request()->hasAny(['from', 'to', 'staff_id', 'lot_id', 'color']))
-                    <a href="{{ route('cutting.'.$type.'.index') }}" class="text-xs text-muted hover:text-ink font-medium px-1.5">Reset</a>
+                    <a href="{{ route('cutting.'.$type.'.index') }}" class="text-xs text-muted hover:text-ink px-1">Reset</a>
                 @endif
             </form>
-            <p class="text-[10px] text-muted mt-1.5 flex items-center gap-1">
-                <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-                Totals aggregate all rolls in selected cut executions. Remaining fabric is counted towards total process scrap.
-            </p>
         </div>
 
-        <!-- Table Container -->
-        <div class="table-wrap">
-            <table class="data-table">
+        @php
+            $toLb = fn (string|int|float $kg): string => \App\Support\Decimal::display((string) ((float) $kg * 2.20462262185));
+        @endphp
+        <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
                 <thead>
-                    <tr class="border-b border-line">
-                        <th class="w-10 text-center font-mono">#</th>
-                        <th>Execution Date</th>
-                        <th>Cutting Master</th>
-                        <th>Lots & Colors</th>
-                        <th class="number">Rolls</th>
-                        <th class="number">Dozens Cut</th>
-                        <th class="number">Cut Weight (KG)</th>
-                        <th class="number">Scrap (KG)</th>
-                        <th class="number">Waste (KG)</th>
-                        <th class="number pr-4">Actions</th>
+                    <tr class="bg-raised/80 text-ink">
+                        <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                        <th class="border border-line px-3 py-2.5 text-left font-semibold">তারিখ · Date</th>
+                        <th class="border border-line px-3 py-2.5 text-left font-semibold">কাটিং মাস্টার · Master</th>
+                        <th class="border border-line px-3 py-2.5 text-left font-semibold">লট ও রঙ · Lot &amp; Color</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">কাপড় দিয়েছি · Given</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ডজন · Dozens</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">কাটিং ওজন · Cut</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ফেরত কাপড় · Return fabric</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">অপচয় / ঝুট · Waste / Jhut</th>
+                        <th class="border border-line px-3 py-2.5 text-center font-semibold">কাজ · Action</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#e4e6ec]">
+                <tbody>
+                    @php $sumGiven = 0; $sumDozens = 0; $sumCut = 0; $sumReturn = 0; $sumWaste = 0; @endphp
                     @forelse($jobs as $index => $job)
-                        @php $totals = \App\Support\CuttingTotals::sum($job->rows); @endphp
-                        <tr class="group transition-all duration-120 hover:bg-[#edf3dc] even:bg-[#f8f9fc]">
-                            <!-- Index -->
-                            <td class="text-center font-mono text-xs text-muted/80">
-                                {{ str_pad((string)($jobs->firstItem() + $index), 2, '0', STR_PAD_LEFT) }}
+                        @php
+                            $totals = \App\Support\CuttingTotals::sum($job->rows);
+                            $givenKg = $job->rows->sum(fn ($r) => (float) $r->roll_weight_kg);
+                            $returnKg = $job->rows->sum(fn ($r) => (float) ($r->remaining_fabric_kg ?? 0));
+                            $sumGiven += $givenKg;
+                            $sumReturn += $returnKg;
+                            if ($totals['completed_count']) {
+                                $sumDozens += (float) $totals['dozens'];
+                                $sumCut += (float) $totals['cut_weight_kg'];
+                                $sumWaste += (float) $totals['waste_kg'];
+                            }
+                        @endphp
+                        <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
+                            <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $jobs->firstItem() + $index }}</td>
+                            <td class="border border-line px-3 py-2.5 tabular-nums whitespace-nowrap">
+                                <a class="font-semibold text-ink hover:underline" href="{{ route('cutting.'.$type.'.show', $job) }}">{{ $job->cutting_date->format('d/m/y') }}</a>
                             </td>
-
-                            <!-- Date -->
-                            <td class="whitespace-nowrap">
-                                <a class="font-bold text-ink text-xs hover:text-accent transition inline-flex items-center gap-1" href="{{ route('cutting.'.$type.'.show', $job) }}">
-                                    {{ $job->cutting_date->format('d M Y') }}
-                                </a>
+                            <td class="border border-line px-3 py-2.5 font-semibold text-ink">
+                                <a class="hover:underline" href="{{ route('staffs.show', $job->staff) }}">{{ $job->staff->name }}</a>
                             </td>
-
-                            <!-- Staff -->
-                            <td>
-                                <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-ink hover:text-accent transition" href="{{ route('staffs.show', $job->staff) }}">
-                                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-raised text-muted font-bold text-[10px]">
-                                        {{ strtoupper(substr($job->staff->name, 0, 1)) }}
-                                    </span>
-                                    {{ $job->staff->name }}
-                                </a>
-                            </td>
-
-                            <!-- Batches / Lots -->
-                            <td>
+                            <td class="border border-line px-3 py-2.5">
                                 <x-cutting-batches :rows="$job->rows" compact/>
                             </td>
-
-                            <!-- Rolls -->
-                            <td class="number">
-                                <span class="pill font-mono text-xs font-bold">
-                                    {{ $job->rows->count() }}
-                                </span>
-                                @if($totals['pending_count'])
-                                    <span class="text-[10px] text-amber-600 font-medium ml-1">({{ $totals['pending_count'] }} pend)</span>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                <div class="font-semibold text-ink">{{ \App\Support\Decimal::display((string) $givenKg) }} kg</div>
+                                <div class="text-xs text-muted">{{ $toLb($givenKg) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                @if($totals['completed_count'])
+                                    {{ $totals['dozens'] }}
+                                @else
+                                    <span class="text-xs text-amber-700">{{ $totals['pending_count'] }} pending</span>
                                 @endif
                             </td>
-
-                            <!-- Dozens -->
-                            <td class="number">
-                                <span class="font-bold tabular-nums text-ink text-xs">
-                                    {{ $totals['completed_count'] ? $totals['dozens'] : '—' }}
-                                </span>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                @if($totals['completed_count'])
+                                    <div class="font-semibold text-ink">{{ $totals['cut_weight_kg'] }} kg</div>
+                                    <div class="text-xs text-muted">{{ $toLb($totals['cut_weight_kg']) }} lb</div>
+                                @else
+                                    —
+                                @endif
                             </td>
-
-                            <!-- Cut Weight -->
-                            <td class="number">
-                                <span class="font-bold tabular-nums text-ink text-xs">
-                                    {{ $totals['completed_count'] ? $totals['cut_weight_kg'] : '—' }}
-                                </span>
-                                @if($totals['completed_count'])<span class="text-[10px] text-muted">kg</span>@endif
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                @if($totals['completed_count'])
+                                    <div class="font-semibold text-accent">{{ \App\Support\Decimal::display((string) $returnKg) }} kg</div>
+                                    <div class="text-xs text-muted">{{ $toLb($returnKg) }} lb</div>
+                                @else
+                                    —
+                                @endif
                             </td>
-
-                            <!-- Scrap -->
-                            <td class="number">
-                                <span class="tabular-nums text-muted text-xs">
-                                    {{ $totals['completed_count'] ? $totals['cutting_scrap_kg'] : '—' }}
-                                </span>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                @if($totals['completed_count'])
+                                    <div class="font-semibold text-rose-700">{{ $totals['waste_kg'] }} kg</div>
+                                    <div class="text-xs text-muted">{{ $toLb($totals['waste_kg']) }} lb</div>
+                                @else
+                                    —
+                                @endif
                             </td>
-
-                            <!-- Total Waste -->
-                            <td class="number">
-                                <span class="tabular-nums font-semibold text-rose-700 text-xs">
-                                    {{ $totals['completed_count'] ? $totals['waste_kg'] : '—' }}
-                                </span>
-                            </td>
-
-                            <!-- Actions -->
-                            <td class="number whitespace-nowrap pr-4">
-                                <div class="inline-flex items-center gap-1">
-                                    <a class="btn btn-secondary btn-xs" href="{{ route('cutting.'.$type.'.show', $job) }}">
-                                        View
-                                    </a>
-                                    <a class="btn btn-secondary btn-xs !px-1.5 text-muted hover:text-ink" href="{{ route('cutting.'.$type.'.edit', $job) }}" title="Edit job">
-                                        <x-icon name="pen" class="h-3 w-3"/>
-                                    </a>
-                                    <x-delete-button :action="route('cutting.'.$type.'.destroy', $job)" label="Delete job" icon="trash" class="btn btn-danger btn-xs !px-1.5 cursor-pointer"/>
+                            <td class="border border-line px-3 py-2.5 text-center whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a class="btn btn-secondary btn-xs" href="{{ route('cutting.'.$type.'.edit', $job) }}">এডিট</a>
+                                    <a class="btn btn-secondary btn-xs" href="{{ route('cutting.'.$type.'.show', $job) }}">দেখুন</a>
+                                    <x-delete-button :action="route('cutting.'.$type.'.destroy', $job)" label="Delete job" icon="trash" class="btn btn-danger btn-xs cursor-pointer"/>
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="empty py-12 text-center">
-                                <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent-ink mb-2">
-                                    <x-icon name="scissors" class="h-5 w-5"/>
-                                </div>
-                                <h3 class="text-sm font-bold text-ink">No cutting jobs found.</h3>
-                                <p class="text-xs text-muted mt-0.5">Start cutting body panels from available returned fabric rolls.</p>
-                                <div class="mt-3">
-                                    <a href="{{ route('cutting.'.$type.'.create') }}" class="btn btn-primary">
-                                        <x-icon name="plus" class="h-3.5 w-3.5"/>
-                                        Record First Cut
-                                    </a>
-                                </div>
+                            <td colspan="10" class="border border-line px-4 py-8 text-center text-muted">
+                                কোনো কাটিং এন্ট্রি নেই · No cutting jobs found.
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
+                @if($jobs->count())
+                    <tfoot>
+                        <tr class="bg-raised/90 font-bold text-ink">
+                            <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display((string) $sumGiven) }} kg</div>
+                                <div class="text-xs font-normal text-muted">{{ $toLb($sumGiven) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display((string) $sumDozens, 2, true) }}</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display((string) $sumCut) }} kg</div>
+                                <div class="text-xs font-normal text-muted">{{ $toLb($sumCut) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums text-accent">
+                                <div>{{ \App\Support\Decimal::display((string) $sumReturn) }} kg</div>
+                                <div class="text-xs font-normal text-muted">{{ $toLb($sumReturn) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums text-rose-700">
+                                <div>{{ \App\Support\Decimal::display((string) $sumWaste) }} kg</div>
+                                <div class="text-xs font-normal text-muted">{{ $toLb($sumWaste) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3"></td>
+                        </tr>
+                    </tfoot>
+                @endif
             </table>
         </div>
 
-        <div class="px-3.5 py-2 border-t border-line/60 bg-raised/30">
-            {{ $jobs->links('components.pagination') }}
-        </div>
+        @if($jobs->hasPages())
+            <div class="px-4 py-3 border-t border-line">
+                {{ $jobs->links() }}
+            </div>
+        @endif
     </div>
 </x-app-layout>

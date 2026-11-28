@@ -62,7 +62,9 @@ class InterfaceTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $yarn = Yarn::factory()->create(['name' => 'Sudan']);
+        $second = Yarn::factory()->create(['name' => 'Spanx']);
         $this->get('/api/lots/preview?yarn_id='.$yarn->id.'&date=2026-05-10')->assertOk()->assertJson(['lot_number' => 'SU-100526']);
+        $this->get('/api/lots/preview?yarn_ids[]='.$second->id.'&yarn_ids[]='.$yarn->id.'&date=2026-05-10')->assertOk()->assertJson(['lot_number' => 'SPSU-100526']);
         $this->postJson('/api/calculations', ['input_kg' => '226.796', 'waste_percent' => '1', 'returned_kg' => '224.528'])->assertOk()->assertJson(['output_kg' => '224.528', 'dyeing_waste_percent' => '1.00']);
         $this->getJson('/api/lots/preview?yarn_id='.$yarn->id.'&date=wrong')->assertUnprocessable();
         $this->postJson('/api/calculations', ['input_kg' => '2,500.000', 'waste_percent' => '1', 'returned_kg' => '2,400.000'])->assertOk()->assertJson(['output_kg' => '2475.000', 'dyeing_waste_percent' => '4.00']);

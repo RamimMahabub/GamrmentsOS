@@ -20,7 +20,7 @@ class FabricInventoryTest extends TestCase
         $response = $this->actingAs($user)->get(route('fabric.index'));
 
         $response->assertOk()
-            ->assertSee('Fabric &amp; Rolls', false)
+            ->assertSee('কাপড় · Fabric')
             ->assertSee('Lot Identity')
             ->assertSee('Dyeing House')
             ->assertSee('Available Fabric')

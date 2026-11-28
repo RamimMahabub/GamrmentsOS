@@ -200,9 +200,9 @@
                             <strong class="text-ink">4. Factory Labor · Cutting</strong>
                             <span class="hint block text-[11px]">
                                 @if($lot->isUnderpants())
-                                    Underpants Cutting {{ $lot->has_rib ? '& Rib' : '' }} steps
+                                    Underpants Cutting steps
                                 @else
-                                    Body, Neck &amp; Rib cutting steps
+                                    Body &amp; Neck cutting steps
                                 @endif
                             </span>
                         </td>

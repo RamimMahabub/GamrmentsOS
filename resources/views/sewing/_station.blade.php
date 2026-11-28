@@ -96,7 +96,7 @@
                             </td>
                             <td style="text-align: left;">
                                 <div class="sewing-inline-batch-color" x-text="sourceItem.color"></div>
-                                <strong x-text="sourceItem.lot"></strong>
+                                <strong x-text="sourceItem.lot"></strong><span class="hint block text-[11px]" x-show="sourceItem.batch_number" x-text="'Batch ' + sourceItem.batch_number"></span>
                             </td>
                             <td style="text-align: left;">
                                 <span class="pill" x-text="'DIA ' + sourceItem.dia"></span>
@@ -220,7 +220,7 @@
                                 $rejected = (int) $stationJob->rows->sum("{$step}_rejected_pieces");
                             @endphp
                             <tr>
-                                <td>{{ $stationJob->sewing_date->format('d M Y') }}</td>
+                                <td>{{ $stationJob->sewing_date->format('d/m/y') }}</td>
                                 <td>{{ $stationJob->staff->name }}</td>
                                 <td>
                                     {{ $stationJob->rows->count() }} batches<br>
@@ -248,7 +248,7 @@
                                 }));
                             @endphp
                             <tr>
-                                <td>{{ $stationJob->sewing_date->format('d M Y') }}</td>
+                                <td>{{ $stationJob->sewing_date->format('d/m/y') }}</td>
                                 <td>{{ $stationJob->staff->name }}</td>
                                 <td>
                                     {{ $stationJob->rows->count() }} batches<br>
@@ -277,7 +277,7 @@
                                 }));
                             @endphp
                             <tr>
-                                <td>{{ $stationJob->sewing_date->format('d M Y') }}</td>
+                                <td>{{ $stationJob->sewing_date->format('d/m/y') }}</td>
                                 <td>{{ $stationJob->staff->name }}</td>
                                 <td>
                                     {{ $stationJob->rows->count() }} batches<br>

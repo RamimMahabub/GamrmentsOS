@@ -36,6 +36,7 @@ class ReturnedRollFactory extends Factory
             $rolls = $row->rolls ?? [];
             $rolls[] = $roll->only(['number', 'weight', 'unit', 'weight_kg']);
             $row->update(['rolls' => $rolls, 'returned_fabric_kg' => Decimal::scale(Decimal::sum(array_column($rolls, 'weight_kg')))]);
+            $roll->dyeingJob?->update(['enter_roll_weight' => true]);
         });
     }
 }

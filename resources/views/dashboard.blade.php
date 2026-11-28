@@ -201,7 +201,7 @@
                                         {{ $lot->lot_number }}
                                     </a>
                                 </td>
-                                <td class="text-muted text-xs">{{ $lot->lot_date->format('d M Y') }}</td>
+                                <td class="text-muted text-xs">{{ $lot->lot_date->format('d/m/y') }}</td>
                                 <td class="font-medium text-ink">{{ $lot->knittingJob?->company?->name ?? '—' }}</td>
                                 <td>
                                     @php

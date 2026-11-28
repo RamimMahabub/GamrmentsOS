@@ -31,3 +31,6 @@ Thumbs.db
 /database/*.sqlite*
 /composer.phar
 /GarmentOS_Plan.docx
+
+.vercel
+.env*

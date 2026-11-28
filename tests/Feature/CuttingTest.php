@@ -57,9 +57,9 @@ class CuttingTest extends TestCase
         $this->assertSame('5.000', $row->cut_weight_kg);
         $this->assertSame('4.000', $row->cutting_scrap_kg);
         $this->assertSame('1.000', $row->remaining_fabric_kg);
-        $this->assertSame('5.000', $row->waste_kg);
-        $this->assertSame('50.00', $row->waste_percent);
-        $this->assertSame($row->waste_kg, Decimal::scale(Decimal::of($row->cutting_scrap_kg)->plus($row->remaining_fabric_kg)));
+        $this->assertSame('4.000', $row->waste_kg);
+        $this->assertSame('40.00', $row->waste_percent);
+        $this->assertSame($row->waste_kg, $row->cutting_scrap_kg);
         $this->post(route('cutting.neck.store'), $this->data(['source_body_row_id' => $row->id, 'weight_per_dozen' => '1', 'remaining_fabric' => '0']))->assertSessionHasNoErrors();
         $this->post(route('cutting.rib.store'), $this->data(['roll_id' => ReturnedRoll::where('number', 'ROLL-2')->firstOrFail()->id, 'dozens' => '0.5']))->assertSessionHasNoErrors();
         $report = app(StaffProductivity::class);
@@ -114,8 +114,8 @@ class CuttingTest extends TestCase
         $data = $this->data();
         $data['rows'][] = $data['rows'][0];
         $this->post(route('cutting.body.store'), $data)->assertSessionHasErrors('rows.0.roll_id');
-        $this->post(route('cutting.body.store'), $this->data())->assertSessionHasNoErrors();
-        $this->post(route('cutting.body.store'), $this->data())->assertSessionHasErrors('rows.0.roll_id');
+        $this->post(route('cutting.body.store'), $this->data(['remaining_fabric' => '0']))->assertSessionHasNoErrors();
+        $this->post(route('cutting.body.store'), $this->data(['remaining_fabric' => '0']))->assertSessionHasErrors('rows.0.roll_id');
         $this->assertDatabaseCount('cutting_jobs', 1);
         $this->staff->update(['is_active' => false]);
         $this->post(route('cutting.neck.store'), $this->data())->assertSessionHasErrors('staff_id');
@@ -186,13 +186,13 @@ class CuttingTest extends TestCase
         $this->assertSame('5.000', $totals['dozens']);
         $this->assertSame('60.000', $totals['pieces']);
         $this->assertSame('20.000', $totals['roll_weight_kg']);
-        $this->assertSame('10.000', $totals['waste_kg']);
+        $this->assertSame('8.000', $totals['waste_kg']);
         $this->assertCount(1, CuttingTotals::grouped($job->rows));
         $lot = $job->rows->first()->lot;
         $pipeline = JobTotals::pipeline($lot);
         $this->assertSame('100.000', $pipeline['input']);
         $this->assertSame('20.000', $pipeline['returned']);
-        $this->assertSame($pipeline['returned'], Decimal::scale(Decimal::of($totals['cut_weight_kg'])->plus($totals['waste_kg'])));
+        $this->assertSame($pipeline['returned'], Decimal::scale(Decimal::of($totals['cut_weight_kg'])->plus($totals['waste_kg'])->plus($totals['remaining_fabric_kg'])));
     }
 
     public function test_factories_and_sample_seeders_produce_consistent_reports(): void
@@ -229,7 +229,7 @@ class CuttingTest extends TestCase
         $this->put(route('cutting.body.update', $job), $this->data())->assertSessionHasNoErrors();
         $row = $job->fresh('rows')->rows->first();
         $this->assertSame('5.000', $row->cut_weight_kg);
-        $this->assertSame('5.000', $row->waste_kg);
+        $this->assertSame('4.000', $row->waste_kg);
         $this->assertSame(0, CuttingTotals::sum([$row])['pending_count']);
         $this->assertCount(1, app(StaffProductivity::class)->entries($this->staff, '2026-10-01', '2026-10-31'));
     }
@@ -247,7 +247,7 @@ class CuttingTest extends TestCase
         $this->assertSame(1, $totals['pending_count']);
         $this->assertSame('2.500', $totals['dozens']);
         $this->assertSame('10.000', $totals['roll_weight_kg']);
-        $this->assertSame('5.000', $totals['waste_kg']);
+        $this->assertSame('4.000', $totals['waste_kg']);
         $this->assertCount(1, app(StaffProductivity::class)->entries($this->staff, '2026-10-01', '2026-10-31'));
         $this->get(route('lots.show', $job->rows->first()->lot_id))->assertOk()->assertSee('10.000 kg still uncut');
     }
@@ -273,8 +273,8 @@ class CuttingTest extends TestCase
             }
             $this->post(route('cutting.'.$otherSection.'.store'), $pending)->assertSessionHasErrors('rows.0.roll_id');
             $this->get(route('cutting.'.$reservedSection.'.edit', $job))->assertOk()->assertViewHas('form', fn (array $form): bool => $form['available']->contains('id', $this->roll->id));
-            $this->put(route('cutting.'.$reservedSection.'.update', $job), $this->data())->assertSessionHasNoErrors();
-            $this->post(route('cutting.'.$otherSection.'.store'), $this->data())->assertSessionHasErrors('rows.0.roll_id');
+            $this->put(route('cutting.'.$reservedSection.'.update', $job), $this->data(['remaining_fabric' => '0']))->assertSessionHasNoErrors();
+            $this->post(route('cutting.'.$otherSection.'.store'), $this->data(['remaining_fabric' => '0']))->assertSessionHasErrors('rows.0.roll_id');
             $this->get(route('cutting.'.$otherSection.'.create'))->assertViewHas('form', fn (array $form): bool => ! $form['available']->contains('id', $this->roll->id));
             $this->assertDatabaseCount('cutting_job_rolls', 1);
             $this->delete(route('cutting.'.$reservedSection.'.destroy', $job))->assertSessionHasNoErrors();
@@ -287,20 +287,20 @@ class CuttingTest extends TestCase
     public function test_edit_cannot_claim_fabric_reserved_in_the_other_section_and_removing_rows_releases_it(): void
     {
         $second = ReturnedRoll::where('number', 'ROLL-2')->firstOrFail();
-        $this->post(route('cutting.body.store'), $this->data())->assertSessionHasNoErrors();
+        $this->post(route('cutting.body.store'), $this->data(['remaining_fabric' => '0']))->assertSessionHasNoErrors();
         $body = CuttingJob::where('cutting_type', 'body')->firstOrFail();
-        $ribData = $this->data(['roll_id' => $second->id]);
+        $ribData = $this->data(['roll_id' => $second->id, 'remaining_fabric' => '0']);
         $this->post(route('cutting.rib.store'), $ribData)->assertSessionHasNoErrors();
         $rib = CuttingJob::where('cutting_type', 'rib')->firstOrFail();
         $this->get(route('cutting.rib.edit', $rib))->assertOk()->assertViewHas('form', fn (array $form): bool => $form['available']->contains('id', $second->id) && ! $form['available']->contains('id', $this->roll->id));
-        $this->put(route('cutting.rib.update', $rib), $this->data())->assertSessionHasErrors('rows.0.roll_id');
+        $this->put(route('cutting.rib.update', $rib), $this->data(['remaining_fabric' => '0']))->assertSessionHasErrors('rows.0.roll_id');
         $this->put(route('cutting.body.update', $body), $ribData)->assertSessionHasErrors('rows.0.roll_id');
         $this->assertSame($second->id, $rib->fresh('rows')->rows->first()->roll_id);
         $this->assertSame($this->roll->id, $body->fresh('rows')->rows->first()->roll_id);
         $this->delete(route('cutting.rib.destroy', $rib))->assertSessionHasNoErrors();
         $this->put(route('cutting.body.update', $body), $ribData)->assertSessionHasNoErrors();
         $this->get(route('cutting.rib.create'))->assertViewHas('form', fn (array $form): bool => $form['available']->contains('id', $this->roll->id) && ! $form['available']->contains('id', $second->id));
-        $this->post(route('cutting.rib.store'), $this->data())->assertSessionHasNoErrors();
+        $this->post(route('cutting.rib.store'), $this->data(['remaining_fabric' => '0']))->assertSessionHasNoErrors();
     }
 
     public function test_body_and_rib_automatically_calculate_weight_when_quantity_is_entered(): void
@@ -344,7 +344,7 @@ class CuttingTest extends TestCase
         $this->assertSame('9.546', $row->fresh()->cut_weight_kg);
         $this->assertSame('0.454', $row->fresh()->remaining_fabric_kg);
         $this->assertSame('0.000', $row->fresh()->cutting_scrap_kg);
-        $this->assertSame('4.54', $row->fresh()->waste_percent);
+        $this->assertSame('0.00', $row->fresh()->waste_percent);
         $data['rows'][0]['weight_per_dozen'] = '4';
         $data['rows'][0]['weight_unit'] = 'kg';
         $data['rows'][0]['remaining_fabric'] = '';

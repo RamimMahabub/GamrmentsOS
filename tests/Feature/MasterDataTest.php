@@ -41,7 +41,7 @@ class MasterDataTest extends TestCase
         $this->post('/companies', $data)->assertSessionHasErrors('name');
         $data = $this->companyData();
         $data['contacts']['operator']['phone'] = '';
-        $this->put(route('companies.update', $company), $data)->assertSessionHasErrors('contacts.operator.phone');
+        $this->put(route('companies.update', $company), $data)->assertSessionHasNoErrors();
         $data = $this->companyData();
         $data['is_knitting'] = '0';
         $data['is_dyeing'] = '0';

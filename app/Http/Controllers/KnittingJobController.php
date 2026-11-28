@@ -7,6 +7,7 @@ use App\Models\KnittingJob;
 use App\Models\Setting;
 use App\Models\Yarn;
 use App\Modules\Knitting\KnittingService;
+use App\Support\Decimal as D;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -38,8 +39,14 @@ class KnittingJobController extends Controller
     {
         $yarns = Yarn::withSum('movements as available_kg', 'quantity_kg')->orderBy('name')->get();
         $rows = $job->exists ? $job->diaRows->map(fn ($row): array => ['dia' => (string) $row->dia, 'waste_percent' => $row->waste_percent, 'quantities' => $row->yarnLines->pluck('quantity_kg', 'yarn_id')->all()])->all() : [];
+        $committed = [];
+        foreach ($rows as $row) {
+            foreach ($row['quantities'] as $yarnId => $quantity) {
+                $committed[(string) $yarnId] = D::sum([$committed[(string) $yarnId] ?? '0', (string) $quantity]);
+            }
+        }
         $form = ['yarns' => $yarns->map(fn ($yarn): array => ['id' => (string) $yarn->id, 'name' => $yarn->name, 'type' => $yarn->yarn_type,
-            'stock' => (string) ($yarn->available_kg ?? '0'), 'bagKg' => $yarn->bag_size_kg])->all(),
+            'stock' => (string) ($yarn->available_kg ?? '0'), 'committed' => $committed[(string) $yarn->id] ?? '0', 'bagKg' => $yarn->bag_size_kg])->all(),
             'selected' => array_map('strval', old('yarn_ids', $job->exists ? $job->yarnLinks->pluck('yarn_id')->all() : [])),
             'rows' => old('rows', $rows), 'unit' => old('input_unit', $job->input_unit ?? Setting::getValue('default_weight_unit', 'lb')),
             'presets' => Setting::getValue('dia_presets', [32, 34, 36, 40]), 'date' => old('entry_date', $job->entry_date?->format('Y-m-d') ?? now()->toDateString()),

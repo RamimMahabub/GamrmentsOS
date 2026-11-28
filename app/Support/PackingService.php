@@ -67,7 +67,7 @@ class PackingService
             ->whereIn('cutting_type', ['body', 'cutting', 'neck'])
             ->whereHas('job')
             ->get()
-            ->groupBy(fn (CuttingJobRoll $row): string => $row->lot_id.':'.$row->color.':'.$row->dia)
+            ->groupBy(fn (CuttingJobRoll $row): string => CuttingBatch::key($row->lot_id, (string) $row->color, $row->dia, $row->batch_number))
             ->map(function (Collection $group, string $key) use ($qc2Rows, $ironRows, $packedCounts, $currentJob): ?array {
                 $body = $group->firstWhere('cutting_type', 'cutting') ?? $group->firstWhere('cutting_type', 'body');
                 if (! $body) {
@@ -104,6 +104,8 @@ class PackingService
                     'group_key' => $key,
                     'lot_id' => $body->lot_id,
                     'lot' => $body->lot->lot_number,
+                    'batch_number' => $body->batch_number,
+                    'batch_date' => $body->job?->cutting_date?->format('d/m/y'),
                     'color' => $body->color,
                     'dia' => $body->dia,
                     'suggested_size' => $suggestedSize,
@@ -157,10 +159,8 @@ class PackingService
             $lotIds = [];
 
             foreach ($data['rows'] as $row) {
-                $groupKey = $row['group_key'];
-                [$lotId, $color, $dia] = explode(':', $groupKey, 3);
-                $lotId = (int) $lotId;
-                $dia = (int) $dia;
+                $groupKey = CuttingBatch::normalizeKey($row['group_key'], true);
+                ['lot_id' => $lotId, 'color' => $color, 'dia' => $dia, 'batch' => $batch] = CuttingBatch::parseKey($groupKey);
                 $lotIds[] = $lotId;
 
                 $batchMeta = $availableBatches->get($groupKey);
@@ -191,6 +191,7 @@ class PackingService
                 $job->rows()->create([
                     'lot_id' => $lotId,
                     'group_key' => $groupKey,
+                    'batch_number' => $batch,
                     'color' => $color,
                     'dia' => $dia,
                     'size' => $size,

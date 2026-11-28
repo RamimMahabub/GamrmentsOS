@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CalculationController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\CuttingBatchController;
 use App\Http\Controllers\CuttingJobController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DyeingJobController;
@@ -42,6 +43,8 @@ Route::middleware(['auth', LoadPreferences::class])->group(function (): void {
     Route::get('/fabric/create-market-lot', [FabricInventoryController::class, 'createMarketLot'])->name('fabric.market-lot.create');
     Route::post('/fabric/create-market-lot', [FabricInventoryController::class, 'storeMarketLot'])->name('fabric.market-lot.store');
     Route::get('/fabric/{lot}', [FabricInventoryController::class, 'show'])->name('fabric.show');
+    Route::get('/cutting-batches', [CuttingBatchController::class, 'index'])->name('cutting-batches.index');
+    Route::get('/cutting-batches/show', [CuttingBatchController::class, 'show'])->name('cutting-batches.show');
     Route::resource('sewing-jobs', SewingJobController::class);
     Route::resource('packing-jobs', PackingJobController::class);
     Route::resource('packing-materials', PackingMaterialController::class)->except(['destroy']);

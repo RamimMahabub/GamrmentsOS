@@ -66,8 +66,9 @@ class FabricInventoryController extends Controller
                 $dias = $dyeingRows->pluck('dia')->unique()->sort()->values();
             }
 
-            // Cut fabric calculation (from cutting job rows)
-            $cutWeightKg = Decimal::scale(Decimal::sum($lot->cuttingRows->whereIn('cutting_type', ['body', 'cutting', 'rib'])->pluck('roll_weight_kg')));
+            // Cut fabric calculation (from cutting job rows, adding back returned/remaining fabric)
+            $lotCuttingRows = $lot->cuttingRows->whereIn('cutting_type', ['body', 'cutting', 'rib']);
+            $cutWeightKg = Decimal::scale(Decimal::of(Decimal::sum($lotCuttingRows->pluck('roll_weight_kg')))->minus(Decimal::sum($lotCuttingRows->pluck('remaining_fabric_kg'))));
             $remainingKg = Decimal::scale(Decimal::of($returnedKg)->minus($cutWeightKg));
             if (Decimal::of($remainingKg)->isNegative()) {
                 $remainingKg = '0.000';
@@ -84,7 +85,8 @@ class FabricInventoryController extends Controller
             $partialRolls = 0;
 
             foreach ($rolls as $roll) {
-                $used = Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg'));
+                $used = Decimal::of(Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg')))
+                    ->minus(Decimal::sum($roll->cuttingRows->pluck('remaining_fabric_kg')));
                 $rem = Decimal::of($roll->weight_kg)->minus($used);
                 if (! $rem->isPositive()) {
                     $exhaustedRolls++;
@@ -186,7 +188,7 @@ class FabricInventoryController extends Controller
             ->get();
 
         $rollsData = $rolls->map(function (ReturnedRoll $roll): array {
-            $usedWeight = Decimal::scale(Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg')));
+            $usedWeight = Decimal::scale(Decimal::of(Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg')))->minus(Decimal::sum($roll->cuttingRows->pluck('remaining_fabric_kg'))));
             $remainingWeight = Decimal::scale(Decimal::of($roll->weight_kg)->minus($usedWeight));
             if (Decimal::of($remainingWeight)->isNegative()) {
                 $remainingWeight = '0.000';
@@ -236,10 +238,13 @@ class FabricInventoryController extends Controller
         $totalLotUsedKg = Decimal::scale(Decimal::sum($rollsData->pluck('used_weight_kg')));
         $totalLotRemainingKg = Decimal::scale(Decimal::sum($rollsData->pluck('remaining_weight_kg')));
 
+        $tracksRollWeights = $lot->tracksRollWeights();
+
         return view('fabric.show', compact(
             'lot',
             'grouped',
             'rollsData',
+            'tracksRollWeights',
             'totalLotReturnedKg',
             'totalLotUsedKg',
             'totalLotRemainingKg'

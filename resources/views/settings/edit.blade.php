@@ -70,7 +70,7 @@
         <!-- Cutting Rates per dozen -->
         <div class="border-t border-line pt-5">
             <h3 class="text-sm font-semibold text-ink mb-3">Cutting Labor Rates (per dozen)</h3>
-            <div class="grid gap-4 sm:grid-cols-4">
+            <div class="grid gap-4 sm:grid-cols-3">
                 <label class="field">
                     <span>Body Cutting / doz ({{ $currency }})</span>
                     <input type="number" step="0.01" min="0" name="cutting_rates[body]" value="{{ old('cutting_rates.body', $cuttingRates['body'] ?? '0') }}">
@@ -82,10 +82,6 @@
                 <label class="field">
                     <span>Neck Cutting / doz ({{ $currency }})</span>
                     <input type="number" step="0.01" min="0" name="cutting_rates[neck]" value="{{ old('cutting_rates.neck', $cuttingRates['neck'] ?? '0') }}">
-                </label>
-                <label class="field">
-                    <span>Rib Cutting / doz ({{ $currency }})</span>
-                    <input type="number" step="0.01" min="0" name="cutting_rates[rib]" value="{{ old('cutting_rates.rib', $cuttingRates['rib'] ?? '0') }}">
                 </label>
             </div>
         </div>

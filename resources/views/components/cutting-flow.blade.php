@@ -17,7 +17,7 @@
             'icon' => 'scissors',
             'label' => 'Body Cutting',
             'short_label' => 'Body',
-            'description' => 'Sando body pieces',
+            'description' => 'Sando body & rib pieces',
             'index_url' => route('cutting.body.index'),
             'create_url' => route('cutting.body.create'),
             'is_current' => $type === 'body',
@@ -33,17 +33,6 @@
             'create_url' => route('cutting.neck.create'),
             'is_current' => $type === 'neck',
         ],
-        [
-            'key' => 'rib',
-            'number' => 3,
-            'icon' => 'rib',
-            'label' => 'Rib Cutting (Sando)',
-            'short_label' => 'Sando Rib',
-            'description' => 'Tracked from rolls (Sando)',
-            'index_url' => route('cutting.rib.index', ['product' => 'sando']),
-            'create_url' => route('cutting.rib.create', ['product' => 'sando']),
-            'is_current' => $type === 'rib' && $workflow === 'sando',
-        ],
     ];
 
     $underpantsSteps = [
@@ -53,21 +42,10 @@
             'icon' => 'scissors',
             'label' => 'Underpants Cutting',
             'short_label' => 'Underpants',
-            'description' => 'Boxer & Underwear pieces',
+            'description' => 'Boxer & Underwear pieces (incl. rib)',
             'index_url' => route('cutting.cutting.index'),
             'create_url' => route('cutting.cutting.create'),
             'is_current' => $type === 'cutting',
-        ],
-        [
-            'key' => 'rib',
-            'number' => 2,
-            'icon' => 'rib',
-            'label' => 'Underpants Rib Cutting',
-            'short_label' => 'Underpants Rib',
-            'description' => 'Tracked from rolls (Boxer & Underwear)',
-            'index_url' => route('cutting.rib.index', ['product' => 'underpants']),
-            'create_url' => route('cutting.rib.create', ['product' => 'underpants']),
-            'is_current' => $type === 'rib' && $workflow === 'underpants',
         ],
     ];
 @endphp
@@ -80,23 +58,23 @@
                     <div class="sewing-eyebrow">Production flow</div>
                     <h2>Choose a cutting step</h2>
                     @if($workflow === 'sando')
-                        <p class="hint">Start at Body Cutting, then move matching pieces to Neck and Rib cutting.</p>
+                        <p class="hint">Start at Body Cutting (includes rib), then move matching pieces to Neck Cutting.</p>
                     @else
-                        <p class="hint">Underpants cutting flow: Cut ready fabric rolls, and process Rib cutting if lot includes rib.</p>
+                        <p class="hint">Underpants cutting flow: Cut ready fabric rolls for Boxer &amp; Underwear (includes rib).</p>
                     @endif
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     @if($workflow === 'sando')
-                        <span class="cutting-flow-label hidden md:inline-flex">BODY CUTTING <b>→</b> NECK CUTTING <b>→</b> RIB CUTTING</span>
+                        <span class="cutting-flow-label hidden md:inline-flex">BODY CUTTING <b>→</b> NECK CUTTING</span>
                     @else
-                        <span class="cutting-flow-label hidden md:inline-flex">UNDERPANTS CUTTING <b>→</b> RIB CUTTING</span>
+                        <span class="cutting-flow-label hidden md:inline-flex">UNDERPANTS CUTTING</span>
                     @endif
                     <div class="flex items-center gap-2 border-l border-line/60 pl-3">
-                        <a href="{{ $type === 'rib' ? route('cutting.rib.index', ['product' => 'sando']) : route('cutting.body.index') }}"
+                        <a href="{{ route('cutting.body.index') }}"
                            class="btn btn-xs {{ $workflow === 'sando' ? 'btn-primary shadow-xs' : 'btn-secondary' }}">
                             Sando (Undershirt)
                         </a>
-                        <a href="{{ $type === 'rib' ? route('cutting.rib.index', ['product' => 'underpants']) : route('cutting.cutting.index') }}"
+                        <a href="{{ route('cutting.cutting.index') }}"
                            class="btn btn-xs {{ $workflow === 'underpants' ? 'btn-primary shadow-xs' : 'btn-secondary' }}">
                             Underpants (Boxer / Underwear)
                         </a>
@@ -167,14 +145,6 @@
                             <p class="text-[11px] text-muted">Sando body & neck</p>
                         </div>
                     </a>
-                    <x-icon name="arrow" class="text-muted/40 h-4 w-4 hidden sm:block"/>
-                    <a href="{{ route('cutting.rib.index', ['product' => 'sando']) }}" class="flex items-center gap-3 px-4 py-2.5 rounded-xl transition duration-150 {{ $type === 'rib' && $workflow === 'sando' ? 'bg-[#d5ff27]/20 border border-[#ccd994] text-ink shadow-2xs' : 'hover:bg-raised text-muted hover:text-ink' }}">
-                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $type === 'rib' && $workflow === 'sando' ? 'bg-[#d5ff27] text-[#222800]' : 'bg-raised text-muted' }}">3</span>
-                        <div>
-                            <div class="text-xs font-bold text-ink">Rib Cutting (Sando)</div>
-                            <p class="text-[11px] text-muted">Tracked from rolls</p>
-                        </div>
-                    </a>
                 </div>
             @else
                 <div class="flex flex-wrap items-center gap-3">
@@ -185,23 +155,15 @@
                             <p class="text-[11px] text-muted">Boxer & Underwear</p>
                         </div>
                     </a>
-                    <x-icon name="arrow" class="text-muted/40 h-4 w-4 hidden sm:block"/>
-                    <a href="{{ route('cutting.rib.index', ['product' => 'underpants']) }}" class="flex items-center gap-3 px-4 py-2.5 rounded-xl transition duration-150 {{ $type === 'rib' && $workflow === 'underpants' ? 'bg-[#d5ff27]/20 border border-[#ccd994] text-ink shadow-2xs' : 'hover:bg-raised text-muted hover:text-ink' }}">
-                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $type === 'rib' && $workflow === 'underpants' ? 'bg-[#d5ff27] text-[#222800]' : 'bg-raised text-muted' }}">2</span>
-                        <div>
-                            <div class="text-xs font-bold text-ink">Underpants Rib Cutting</div>
-                            <p class="text-[11px] text-muted">Optional rib component</p>
-                        </div>
-                    </a>
                 </div>
             @endif
 
             <div class="flex items-center gap-1.5 ml-auto">
-                <a href="{{ $type === 'rib' ? route('cutting.rib.index', ['product' => 'sando']) : route('cutting.body.index') }}"
+                <a href="{{ route('cutting.body.index') }}"
                    class="btn btn-xs {{ $workflow === 'sando' ? 'btn-primary' : 'btn-secondary' }}">
                     Sando
                 </a>
-                <a href="{{ $type === 'rib' ? route('cutting.rib.index', ['product' => 'underpants']) : route('cutting.cutting.index') }}"
+                <a href="{{ route('cutting.cutting.index') }}"
                    class="btn btn-xs {{ $workflow === 'underpants' ? 'btn-primary' : 'btn-secondary' }}">
                     Underpants
                 </a>

@@ -14,13 +14,49 @@ class MarketRollLotRequest extends ManufacturingRequest
 
     protected function prepareForValidation(): void
     {
+        $explicitOff = $this->has('enter_roll_weight') && ! filter_var($this->input('enter_roll_weight'), FILTER_VALIDATE_BOOLEAN);
+
         if ($this->has('blocks') && is_array($this->input('blocks'))) {
             $rolls = [];
+            $usedNumbers = [];
             foreach ($this->input('blocks') as $block) {
                 $color = trim((string) ($block['color'] ?? ''));
                 foreach ($block['rows'] ?? [] as $row) {
                     $dia = (int) ($row['dia'] ?? 0);
-                    foreach ($row['rolls'] ?? [] as $roll) {
+                    if ($explicitOff) {
+                        $weight = trim((string) ($row['weight'] ?? ''));
+                        if ($weight === '') {
+                            continue;
+                        }
+                        $cleanColor = preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtoupper($color)) ?: 'COLOR';
+                        $base = $dia.$cleanColor;
+                        $number = $base;
+                        $seq = 2;
+                        while (isset($usedNumbers[mb_strtolower($number)])) {
+                            $number = $base.'-'.$seq++;
+                        }
+                        $usedNumbers[mb_strtolower($number)] = true;
+                        $rolls[] = [
+                            'color' => $color,
+                            'dia' => $dia,
+                            'number' => $number,
+                            'weight' => $weight,
+                            'unit' => $row['unit'] ?? 'kg',
+                            'purchase_price_per_kg' => isset($row['purchase_price_per_kg']) && trim((string) $row['purchase_price_per_kg']) !== '' ? $row['purchase_price_per_kg'] : null,
+                        ];
+
+                        continue;
+                    }
+
+                    $rowRolls = $row['rolls'] ?? [];
+                    if (empty($rowRolls) && isset($row['rolls_json']) && is_string($row['rolls_json'])) {
+                        $decoded = json_decode($row['rolls_json'], true);
+                        if (is_array($decoded)) {
+                            $rowRolls = $decoded;
+                        }
+                    }
+
+                    foreach ($rowRolls as $roll) {
                         $weight = trim((string) ($roll['weight'] ?? ''));
                         if ($weight === '') {
                             continue;
@@ -51,6 +87,7 @@ class MarketRollLotRequest extends ManufacturingRequest
             'product_type' => ['required', Rule::in(['boxer', 'underwear'])],
             'lot_number' => ['nullable', 'string', 'max:50', 'unique:lots,lot_number'],
             'lot_date' => ['required', 'date'],
+            'enter_roll_weight' => ['sometimes', 'boolean'],
             'has_rib' => ['nullable', 'boolean'],
             'supplier_name' => ['nullable', 'string', 'max:150'],
             'default_purchase_price_per_kg' => ['nullable', new DecimalInput(2, false)],

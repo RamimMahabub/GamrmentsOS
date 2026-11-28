@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Color;
 use App\Models\Company;
+use App\Models\CuttingJobRoll;
 use App\Models\Lot;
 use App\Models\ReturnedRoll;
 use App\Models\Staff;
@@ -246,7 +247,7 @@ class UnderpantsWorkflowTest extends TestCase
         ]);
 
         // 2. Perform underpants sewing sub-step 1: ol_crotch (Crotch Overlock)
-        $groupKey = "{$lot->id}:{$this->color->name}:32";
+        $groupKey = "{$lot->id}:{$this->color->name}:32:".CuttingJobRoll::where('lot_id', $lot->id)->where('cutting_type', 'cutting')->value('batch_number');
         $sewingService = app(SewingService::class);
 
         $sewingJob1 = $sewingService->save([

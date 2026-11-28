@@ -92,7 +92,7 @@ class PackingWorkflowTest extends TestCase
             ],
         ], 'neck');
 
-        $this->groupKey = "{$lot->id}:{$bodyRow->color}:{$bodyRow->dia}";
+        $this->groupKey = "{$lot->id}:{$bodyRow->color}:{$bodyRow->dia}:{$bodyRow->fresh()->batch_number}";
 
         // 5. Sewing all stations up through Iron and QC Phase 2
         $sewingService = app(SewingService::class);

@@ -9,7 +9,7 @@ class DyeingRow extends AuditedModel
 {
     protected function casts(): array
     {
-        return ['given_fabric_kg' => 'decimal:3', 'returned_fabric_kg' => 'decimal:3', 'waste_percent' => 'decimal:2', 'rolls' => 'array'];
+        return ['given_fabric_kg' => 'decimal:3', 'returned_fabric_kg' => 'decimal:3', 'waste_percent' => 'decimal:2', 'roll_count' => 'integer', 'rolls' => 'array'];
     }
 
     public function colorBlock(): BelongsTo

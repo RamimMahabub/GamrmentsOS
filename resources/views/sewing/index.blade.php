@@ -1,5 +1,15 @@
 <x-app-layout>
-    <x-slot name="header"><x-page-heading title="Sewing" subtitle="Choose a station to record its completed batches."></x-page-heading></x-slot>
+    <x-slot name="header"><x-page-heading title="সুইং · আয়রন খাতা" subtitle="Sewing · Iron — স্টেশন বাছাই করে কাজের হিসাব লিখুন।"></x-page-heading></x-slot>
+    <div class="mb-3">
+        <div class="stage-tabs">
+            <a href="{{ route('cutting.body.index') }}" class="stage-tab">
+                <span class="stage-tab-num">১</span><span>কাটিং</span><span class="stage-tab-sub">Cutting</span>
+            </a>
+            <span class="stage-tab is-active">
+                <span class="stage-tab-num">২</span><span>সুইং · আয়রন</span><span class="stage-tab-sub">Sewing · Iron</span>
+            </span>
+        </div>
+    </div>
     <div x-data="{
         active: null,
         workflow: @js(request('workflow', 'sando')),
@@ -11,21 +21,19 @@
             url.searchParams.delete('step');
             window.history.replaceState({}, '', url);
         }
-    }">
+    }" class="space-y-4">
     <section class="sewing-station-board">
         <div class="sewing-station-board-heading flex flex-wrap items-center justify-between gap-4">
             <div>
-                <div class="sewing-eyebrow">Production flow</div>
-                <h2>Choose a sewing station</h2>
-                <p class="hint" x-show="workflow === 'sando'">Start at FOLD, complete assembly, then inspect at QC 1, steam at IRON, and finish at QC 2.</p>
-                <p class="hint" x-show="workflow === 'underpants'" x-cloak>Underpants multi-step: Over Lock &rarr; Lock &rarr; Elastic Join &rarr; QC 1 &rarr; Iron &rarr; QC 2.</p>
+                <div class="sewing-eyebrow">কাজের ধাপ · Production flow</div>
+                <h2>স্টেশন বাছাই করুন · Choose a sewing station</h2>
             </div>
             <div class="flex items-center gap-2">
                 <button type="button" class="btn btn-xs" :class="workflow === 'sando' ? 'btn-primary' : 'btn-secondary'" @click="setWorkflow('sando')">
-                    Sando (Undershirt)
+                    স্যান্ডো · Sando
                 </button>
                 <button type="button" class="btn btn-xs" :class="workflow === 'underpants' ? 'btn-primary' : 'btn-secondary'" @click="setWorkflow('underpants')">
-                    Underpants (Boxer / Underwear)
+                    আন্ডারপ্যান্টস · Underpants
                 </button>
             </div>
         </div>
@@ -34,7 +42,7 @@
                 <button type="button" class="sewing-station-card" :class="active === '{{ $step['key'] }}' ? 'active' : ''" @click="active = active === '{{ $step['key'] }}' ? null : '{{ $step['key'] }}'">
                     <span class="sewing-station-number">{{ $loop->iteration }}</span>
                     <strong class="truncate text-xs">{{ $step['label'] }}</strong>
-                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'Close ↑' : 'Open →'"></b>
+                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'বন্ধ ↑' : 'খুলুন →'"></b>
                 </button>
             @endforeach
         </div>
@@ -43,7 +51,7 @@
                 <button type="button" class="sewing-station-card" :class="active === '{{ $step['key'] }}' ? 'active' : ''" @click="active = active === '{{ $step['key'] }}' ? null : '{{ $step['key'] }}'">
                     <span class="sewing-station-number">{{ $loop->iteration }}</span>
                     <strong class="truncate text-xs">{{ $step['label'] }}</strong>
-                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'Close ↑' : 'Open →'"></b>
+                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'বন্ধ ↑' : 'খুলুন →'"></b>
                 </button>
             @endforeach
         </div>
@@ -60,130 +68,133 @@
             @endforeach
         </div>
     </section>
-    <section class="sewing-overview" x-show="active === null" x-cloak>
-        <div class="sewing-overview-head">
+
+    <section class="panel overflow-hidden" x-show="active === null" x-cloak>
+        <div class="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <div>
-                <div class="sewing-eyebrow">Sewing overview</div>
-                <h2>Production at a glance (<span x-text="workflow === 'sando' ? 'Sando' : 'Underpants'"></span>)</h2>
-                <p class="hint">Open a station above to view its detailed batch table.</p>
+                <h2 class="text-base font-bold text-ink">সুইং হিসাব · Sewing Ledger (<span x-text="workflow === 'sando' ? 'স্যান্ডো · Sando' : 'আন্ডারপ্যান্টস · Underpants'"></span>)</h2>
             </div>
-            <form method="GET" class="sewing-overview-filters">
+            <form method="GET" class="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="workflow" :value="workflow">
-                <label class="field">From<input type="date" name="from" value="{{ request('from') }}"></label>
-                <label class="field">To<input type="date" name="to" value="{{ request('to') }}"></label>
-                <label class="field">Operator<select name="staff_id"><option value="">All operators</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(request('staff_id') == $staff->id)>{{ $staff->name }}</option>@endforeach</select></label>
-                <label class="field">Lot
-                    <select name="lot_id" x-show="workflow === 'sando'" :disabled="workflow !== 'sando'">
-                        <option value="">All lots</option>
-                        @foreach($sandoLots as $lot)
-                            <option value="{{ $lot->id }}" @selected(request('lot_id') == $lot->id)>{{ $lot->lot_number }}</option>
-                        @endforeach
-                    </select>
-                    <select name="lot_id" x-show="workflow === 'underpants'" :disabled="workflow !== 'underpants'" x-cloak>
-                        <option value="">All lots</option>
-                        @foreach($underpantsLots as $lot)
-                            <option value="{{ $lot->id }}" @selected(request('lot_id') == $lot->id)>{{ $lot->lot_number }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <button class="btn btn-secondary">Filter</button>
+                <input type="date" name="from" value="{{ request('from') }}" aria-label="From" class="text-xs py-1 px-2 border border-line rounded-lg">
+                <span class="text-xs text-muted">-</span>
+                <input type="date" name="to" value="{{ request('to') }}" aria-label="To" class="text-xs py-1 px-2 border border-line rounded-lg">
+                <select name="staff_id" class="text-xs py-1 px-2 border border-line rounded-lg">
+                    <option value="">সব অপারেটর · All operators</option>
+                    @foreach($staffs as $staff)
+                        <option value="{{ $staff->id }}" @selected(request('staff_id') == $staff->id)>{{ $staff->name }}</option>
+                    @endforeach
+                </select>
+                <select name="lot_id" x-show="workflow === 'sando'" :disabled="workflow !== 'sando'" class="text-xs py-1 px-2 border border-line rounded-lg">
+                    <option value="">সব লট · All lots</option>
+                    @foreach($sandoLots as $lot)
+                        <option value="{{ $lot->id }}" @selected(request('lot_id') == $lot->id)>{{ $lot->lot_number }}</option>
+                    @endforeach
+                </select>
+                <select name="lot_id" x-show="workflow === 'underpants'" :disabled="workflow !== 'underpants'" x-cloak class="text-xs py-1 px-2 border border-line rounded-lg">
+                    <option value="">সব লট · All lots</option>
+                    @foreach($underpantsLots as $lot)
+                        <option value="{{ $lot->id }}" @selected(request('lot_id') == $lot->id)>{{ $lot->lot_number }}</option>
+                    @endforeach
+                </select>
+                <button class="btn btn-secondary btn-xs">খুঁজুন · Filter</button>
             </form>
         </div>
 
-        {{-- Sando Overview --}}
-        <div x-show="workflow === 'sando'">
-            <div class="sewing-overview-kpis grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 p-5 bg-[#fafafc] border-b border-line">
-                <div class="sewing-overview-kpi">
-                    <span>Total handoffs</span>
-                    <strong>{{ $sandoKpis['handoffs'] }}</strong>
-                    <small>across stations</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Batches logged</span>
-                    <strong>{{ $sandoKpis['batches'] }}</strong>
-                    <small>recorded entries</small>
-                </div>
-                <div class="sewing-overview-kpi sewing-overview-kpi-primary">
-                    <span>Final QC passed</span>
-                    <strong class="text-emerald-700">{{ \App\Support\Decimal::display((string) $sandoKpis['final_passed'], 0, true) }}</strong>
-                    <small>ready for packing</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Total altered</span>
-                    <strong class="text-blue-700">{{ \App\Support\Decimal::display((string) $sandoKpis['altered'], 0, true) }}</strong>
-                    <small>pieces altered</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Total rejected</span>
-                    <strong class="text-rose-700">{{ \App\Support\Decimal::display((string) $sandoKpis['rejected'], 0, true) }}</strong>
-                    <small>pieces discarded</small>
-                </div>
-            </div>
-            <div class="sewing-progress-grid">
-                @foreach($steps as $step)
-                    <div class="sewing-progress-card">
-                        <span class="sewing-progress-icon"><x-icon name="{{ $step['icon'] }}" class="h-5 w-5"/></span>
-                        <span class="sewing-progress-label">{{ $step['label'] }}</span>
-                        <strong>{{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['pieces'], 0, true) }} <small>pieces</small></strong>
-                        <span>{{ $sandoOverview[$step['key']]['batches'] }} batches · {{ $sandoOverview[$step['key']]['executions'] }} handoffs</span>
-                        @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
-                            <div class="mt-2 pt-2 border-t border-line/60 w-full flex flex-wrap gap-x-3 text-[11px] leading-tight">
-                                <span class="text-emerald-700 font-semibold">Pass: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['passed_pieces'], 0, true) }}</span>
-                                <span class="text-blue-700 font-medium">Altered: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['altered'], 0, true) }}</span>
-                                <span class="text-rose-700 font-medium">Rej: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['rejected'], 0, true) }}</span>
-                            </div>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
+        {{-- Sando Ledger Table --}}
+        <div x-show="workflow === 'sando'" class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+                <thead>
+                    <tr class="bg-raised/80 text-ink">
+                        <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                        <th class="border border-line px-3 py-2.5 text-left font-semibold">স্টেশন · Station</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">মোট পিস · Pieces</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ব্যাচ · Batches</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">এন্ট্রি · Entries</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">পাস / অল্টার / বাতিল · QC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($steps as $step)
+                        <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40 cursor-pointer" @click="active = '{{ $step['key'] }}'">
+                            <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $loop->iteration }}</td>
+                            <td class="border border-line px-3 py-2.5 font-semibold text-ink">{{ $step['label'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['pieces'], 0, true) }} pcs</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $sandoOverview[$step['key']]['batches'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $sandoOverview[$step['key']]['executions'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right text-xs tabular-nums">
+                                @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
+                                    <span class="text-emerald-700 font-semibold">পাস: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['passed_pieces'], 0, true) }}</span> ·
+                                    <span class="text-blue-700">অল্টার: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['altered'], 0, true) }}</span> ·
+                                    <span class="text-rose-700">বাতিল: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['rejected'], 0, true) }}</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+                <tfoot>
+                    <tr class="bg-raised/90 font-bold text-ink">
+                        <td colspan="2" class="border border-line px-3 py-3 text-right">সর্বমোট · Summary</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ \App\Support\Decimal::display((string) $sandoKpis['final_passed'], 0, true) }} pcs</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $sandoKpis['batches'] }}</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $sandoKpis['handoffs'] }}</td>
+                        <td class="border border-line px-3 py-3 text-right text-xs tabular-nums">
+                            <span class="text-blue-700">অল্টার · Total altered: {{ \App\Support\Decimal::display((string) $sandoKpis['altered'], 0, true) }}</span> ·
+                            <span class="text-rose-700">বাতিল · Total rejected: {{ \App\Support\Decimal::display((string) $sandoKpis['rejected'], 0, true) }}</span>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
         </div>
 
-        {{-- Underpants Overview --}}
-        <div x-show="workflow === 'underpants'" x-cloak>
-            <div class="sewing-overview-kpis grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 p-5 bg-[#fafafc] border-b border-line">
-                <div class="sewing-overview-kpi">
-                    <span>Total handoffs</span>
-                    <strong>{{ $underpantsKpis['handoffs'] }}</strong>
-                    <small>across stations</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Batches logged</span>
-                    <strong>{{ $underpantsKpis['batches'] }}</strong>
-                    <small>recorded entries</small>
-                </div>
-                <div class="sewing-overview-kpi sewing-overview-kpi-primary">
-                    <span>Final QC passed</span>
-                    <strong class="text-emerald-700">{{ \App\Support\Decimal::display((string) $underpantsKpis['final_passed'], 0, true) }}</strong>
-                    <small>ready for packing</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Total altered</span>
-                    <strong class="text-blue-700">{{ \App\Support\Decimal::display((string) $underpantsKpis['altered'], 0, true) }}</strong>
-                    <small>pieces altered</small>
-                </div>
-                <div class="sewing-overview-kpi">
-                    <span>Total rejected</span>
-                    <strong class="text-rose-700">{{ \App\Support\Decimal::display((string) $underpantsKpis['rejected'], 0, true) }}</strong>
-                    <small>pieces discarded</small>
-                </div>
-            </div>
-            <div class="sewing-progress-grid">
-                @foreach($underpantsSteps as $step)
-                    <div class="sewing-progress-card">
-                        <span class="sewing-progress-icon"><x-icon name="{{ $step['icon'] }}" class="h-5 w-5"/></span>
-                        <span class="sewing-progress-label">{{ $step['label'] }}</span>
-                        <strong>{{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['pieces'], 0, true) }} <small>pieces</small></strong>
-                        <span>{{ $underpantsOverview[$step['key']]['batches'] }} batches · {{ $underpantsOverview[$step['key']]['executions'] }} handoffs</span>
-                        @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
-                            <div class="mt-2 pt-2 border-t border-line/60 w-full flex flex-wrap gap-x-3 text-[11px] leading-tight">
-                                <span class="text-emerald-700 font-semibold">Pass: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['passed_pieces'], 0, true) }}</span>
-                                <span class="text-blue-700 font-medium">Altered: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['altered'], 0, true) }}</span>
-                                <span class="text-rose-700 font-medium">Rej: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['rejected'], 0, true) }}</span>
-                            </div>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
+        {{-- Underpants Ledger Table --}}
+        <div x-show="workflow === 'underpants'" x-cloak class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+                <thead>
+                    <tr class="bg-raised/80 text-ink">
+                        <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                        <th class="border border-line px-3 py-2.5 text-left font-semibold">স্টেশন · Station</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">মোট পিস · Pieces</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ব্যাচ · Batches</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">এন্ট্রি · Entries</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">পাস / অল্টার / বাতিল · QC</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($underpantsSteps as $step)
+                        <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40 cursor-pointer" @click="active = '{{ $step['key'] }}'">
+                            <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $loop->iteration }}</td>
+                            <td class="border border-line px-3 py-2.5 font-semibold text-ink">{{ $step['label'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['pieces'], 0, true) }} pcs</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $underpantsOverview[$step['key']]['batches'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $underpantsOverview[$step['key']]['executions'] }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right text-xs tabular-nums">
+                                @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
+                                    <span class="text-emerald-700 font-semibold">পাস: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['passed_pieces'], 0, true) }}</span> ·
+                                    <span class="text-blue-700">অল্টার: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['altered'], 0, true) }}</span> ·
+                                    <span class="text-rose-700">বাতিল: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['rejected'], 0, true) }}</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+                <tfoot>
+                    <tr class="bg-raised/90 font-bold text-ink">
+                        <td colspan="2" class="border border-line px-3 py-3 text-right">সর্বমোট · Summary</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ \App\Support\Decimal::display((string) $underpantsKpis['final_passed'], 0, true) }} pcs</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $underpantsKpis['batches'] }}</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $underpantsKpis['handoffs'] }}</td>
+                        <td class="border border-line px-3 py-3 text-right text-xs tabular-nums">
+                            <span class="text-blue-700">অল্টার · Total altered: {{ \App\Support\Decimal::display((string) $underpantsKpis['altered'], 0, true) }}</span> ·
+                            <span class="text-rose-700">বাতিল · Total rejected: {{ \App\Support\Decimal::display((string) $underpantsKpis['rejected'], 0, true) }}</span>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
         </div>
     </section>
     </div>

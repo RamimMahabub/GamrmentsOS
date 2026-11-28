@@ -30,6 +30,37 @@ test('knitting multi-row pound entries reconcile rounding drift without exceedin
     assert.equal(sum(data.rows.map(r => r.quantities['1'])), '680.389');
     assert.equal(data.rows[4].quantities['1'], '136.077');
 });
+test('knitting ledger shows available stock and remaining while entering quantities',()=>{
+    const data=form('knittingForm',{yarns:[{id:'1',name:'Sudan',type:'34 Single',stock:'100.000',committed:'0',bagKg:null}],selected:['1'],rows:[],presets:[32],unit:'kg',date:'2026-05-10',lotNumber:'SU-100526'});
+    data.init(); const yarn=data.yarns[0], row=data.rows[0];
+    assert.equal(data.yarnAvailable(yarn),'100');
+    assert.equal(data.yarnRemaining(yarn),'100');
+    assert.equal(data.isYarnOverStock(yarn),false);
+    row.displays['1']='60'; data.setQuantity(row,yarn);
+    assert.equal(data.yarnUsed(yarn),'60');
+    assert.equal(data.yarnRemaining(yarn),'40');
+    assert.equal(data.isYarnOverStock(yarn),false);
+    row.displays['1']='160'; data.setQuantity(row,yarn);
+    assert.equal(data.isYarnOverStock(yarn),true);
+    assert.equal(data.yarnShortfall(yarn),'60');
+    assert.deepEqual(data.overStockYarns().map(y=>y.name),['Sudan']);
+    assert.match(data.overStockMessage(),/Sudan short by 60\.000 kg/);
+});
+test('editing a knitting shipment counts its own committed yarn as available',()=>{
+    const data=form('knittingForm',{yarns:[{id:'1',name:'Sudan',type:'34 Single',stock:'100.000',committed:'60.000',bagKg:null}],selected:['1'],rows:[{dia:'32',waste_percent:'0',quantities:{'1':'60.000'}}],presets:[32],unit:'kg',date:'2026-05-10',lotNumber:'SU-100526'});
+    data.init(); const yarn=data.yarns[0];
+    assert.equal(data.yarnAvailable(yarn),'160');
+    assert.equal(data.yarnRemaining(yarn),'100');
+    assert.equal(data.isYarnOverStock(yarn),false);
+});
+test('knitting stock availability shows kg, lb and bags',()=>{
+    const data=form('knittingForm',{yarns:[{id:'1',name:'Sudan',type:'34 Single',stock:'226.796',committed:'0',bagKg:'45.35923700'}],selected:['1'],rows:[],presets:[32],unit:'kg',date:'2026-05-10',lotNumber:'SU-100526'});
+    data.init(); const yarn=data.yarns[0];
+    assert.equal(data.yarnWeightText(yarn,data.yarnAvailable(yarn)),'226.796 kg · 500.000 lb · 5 bags');
+    assert.equal(data.yarnWeightText(yarn,null),'—');
+    data.rows[0].displays['1']='100'; data.setQuantity(data.rows[0],yarn);
+    assert.equal(data.yarnWeightText(yarn,data.yarnRemaining(yarn)),'126.796 kg · 279.537 lb · 2.8 bags');
+});
 test('price and bag unit switches change display without rewriting stored values',()=>{
     const data=form('yarnForm',{priceKg:'4.409245',unit:'lb',bagKg:'45.35923700',bagUnit:'lb',kg:'0',weightUnit:'lb'});
     data.init(); assert.equal(data.price,'2.00');
@@ -76,6 +107,25 @@ test('two thousand pounds converts correctly for opening stock',()=>{
     const data=form('yarnForm',{priceKg:'0',unit:'lb',bagKg:'45.35923700',bagUnit:'lb',kg:'0',weightUnit:'lb'});
     data.init(); data.quantityChanged('2,000');
     assert.equal(data.kg,'907.185');
+});
+
+test('entering bag size or total bags preserves user-entered total quantity',()=>{
+    const data=form('yarnForm',{priceKg:'0',unit:'lb',bagKg:'',bagUnit:'lb',kg:'0',weightUnit:'lb'});
+    data.init();
+    data.quantityChanged('20');
+    assert.equal(data.kg,'9.072');
+    data.bag='1'; data.bagChanged();
+    assert.equal(data.kg,'9.072');
+    assert.equal(data.quantityText,'20');
+    assert.equal(data.bagsText,'20');
+    data.bagsChanged('10');
+    assert.equal(data.kg,'9.072');
+    assert.equal(data.quantityText,'20');
+    assert.equal(data.bag,'2.000');
+    data.bag='4'; data.bagChanged();
+    assert.equal(data.kg,'9.072');
+    assert.equal(data.quantityText,'20');
+    assert.equal(data.bagsText,'5');
 });
 
 test('returned rolls total mixed units and update after removal',()=>{
@@ -150,6 +200,21 @@ test('editing returned total updates the editable roll weight',()=>{
     assert.equal(row.returned_fabric_kg,'18.500');
 });
 
+test('typing a multi-digit returned total keeps the entered text while rolls are allocated',()=>{
+    const data=form('dyeingForm',{lotId:'',blocks:[{color:'White',rows:[{dia:32,given_fabric_kg:'183.708',returned_fabric_kg:'',rolls:[]}]}],jobId:null,colors:[]});
+    const row=data.blocks[0].rows[0];
+    data.setRollCount(row,data.blocks[0],0,47);
+    assert.equal(row.rolls.length,47);
+    data.setReturned(row,'1');
+    assert.equal(row.returnedDisplay,'1');
+    assert.equal(row.returned_fabric_kg,'1.000');
+    data.setReturned(row,'10');
+    assert.equal(row.returnedDisplay,'10');
+    assert.equal(row.returned_fabric_kg,'10.000');
+    assert.equal(row.rolls.length,47);
+    assert.equal(sum(row.rolls.map(r=>r.weight)),'10');
+});
+
 test('existing returned weight becomes the first editable roll',()=>{
     const data=form('dyeingForm',{lotId:'',blocks:[{color:'Black',rows:[{dia:32,returned_fabric_kg:'37.421',rolls:[]}] }],jobId:null,colors:[]});
     data.init();
@@ -181,4 +246,52 @@ test('roll color defaults to its containing color table',()=>{
     data.init();
     assert.equal(data.blocks[0].rows[0].rolls[0].colorIndex,0);
     assert.equal(data.blocks[1].rows[0].rolls[0].colorIndex,1);
+});
+
+test('enterRollWeight defaults off and only populates manual rolls when toggled on',()=>{
+    const data=form('dyeingForm',{lotId:'',enterRollWeight:false,blocks:[{color:'Black',rows:[{dia:32,given_fabric_kg:'180.000',returned_fabric_kg:'170.000',roll_count:48,rolls:[]}]}],jobId:null,colors:[]});
+    data.init();
+    const row=data.blocks[0].rows[0];
+    assert.equal(data.enterRollWeight,false);
+    assert.equal(row.rollCount,48);
+    data.setRollCount(row,data.blocks[0],0,50);
+    assert.equal(row.rollCount,50);
+    assert.equal(row.returned_fabric_kg,'170.000');
+
+    data.enterRollWeight=true;
+    data.toggleEnterRollWeight();
+    assert.equal(row.rolls.length,50);
+    row.rollsExpanded=true;
+
+    data.enterRollWeight=false;
+    data.toggleEnterRollWeight();
+    assert.equal(row.rollsExpanded,false);
+});
+
+test('multi-lot dyeing merges same DIA into one row and tracks remaining per DIA',()=>{
+    const data=form('dyeingForm',{lotIds:['1','2'],enterRollWeight:false,blocks:[],jobId:null,colors:[]});
+    data.init();
+    data.summary={
+        knitting_company:'BSB Knitting',
+        yarns:['Spanx','Sudan'],
+        rows:[
+            {dia:32,output_kg:'220.000',available_kg:'220.000',lots:[{lot_id:'1',lot_number:'SP-01',available_kg:'100.000'},{lot_id:'2',lot_number:'SPSU-02',available_kg:'120.000'}]},
+            {dia:34,output_kg:'80.000',available_kg:'80.000',lots:[{lot_id:'2',lot_number:'SPSU-02',available_kg:'80.000'}]},
+        ],
+    };
+    data.count=2;
+    data.resize();
+    assert.equal(data.blocks.length,2);
+    assert.equal(data.blocks[0].rows.length,2);
+    assert.equal(data.blocks[0].rows[0].dia,32);
+    assert.equal(data.blocks[0].rows[0].given_fabric_kg,'110.000');
+    assert.equal(data.blocks[0].rows[1].dia,34);
+    assert.equal(data.blocks[0].rows[1].given_fabric_kg,'40.000');
+    assert.equal(data.remaining(data.summary.rows[0]),'0');
+    assert.equal(data.remaining(data.summary.rows[1]),'0');
+    assert.equal(data.overAllocated(),false);
+
+    data.blocks[0].rows[0].given_fabric_kg='120.000';
+    assert.equal(data.remaining(data.summary.rows[0]),'-10');
+    assert.equal(data.overAllocated(),true);
 });

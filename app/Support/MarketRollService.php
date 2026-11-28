@@ -59,6 +59,7 @@ class MarketRollService
                 'lot_number' => $lotNumber,
                 'product_type' => $data['product_type'],
                 'fabric_source' => 'market_purchase',
+                'enter_roll_weight' => array_key_exists('enter_roll_weight', $data) ? (bool) $data['enter_roll_weight'] : true,
                 'has_rib' => ! empty($data['has_rib']),
                 'lot_date' => $data['lot_date'],
                 'current_stage' => 'cutting',

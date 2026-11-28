@@ -1,243 +1,312 @@
 <x-app-layout>
-    <x-slot name="header">
-        <div class="flex flex-wrap items-center justify-between gap-2.5">
+    <div x-data="{ tab: @js($activeTab) }" class="space-y-4">
+        {{-- Simple Header --}}
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 class="text-xl font-bold tracking-tight text-ink">Yarn Inventory</h1>
-                <p class="text-xs text-muted">Stock reserves, warehouse bag balances, and valuation.</p>
+                <h1 class="text-xl font-bold tracking-tight text-ink">সুতা, নিটিং, ডাইং ও কাপড় খাতা</h1>
+                <p class="text-xs text-muted">Yarn · Knitting · Dyeing · Fabric</p>
             </div>
-            <div class="flex items-center gap-2">
-                <a href="{{ route('yarns.create') }}" class="btn btn-primary">
-                    <x-icon name="plus" class="h-3.5 w-3.5"/>
-                    Add New Yarn
+
+            <div class="flex flex-wrap items-center gap-2">
+                <a x-show="tab === 'yarn'" href="{{ route('yarns.create') }}" class="btn btn-primary">
+                    <x-icon name="plus" class="h-4 w-4"/>
+                    নতুন সুতা · Add Yarn
+                </a>
+                <a x-show="tab === 'knitting'" x-cloak href="{{ route('knitting-jobs.create') }}" class="btn btn-primary">
+                    <x-icon name="plus" class="h-4 w-4"/>
+                    নতুন নিটিং · Add Knitting
+                </a>
+                <a x-show="tab === 'dyeing'" x-cloak href="{{ route('dyeing-jobs.create') }}" class="btn btn-primary">
+                    <x-icon name="plus" class="h-4 w-4"/>
+                    নতুন ডাইং · Add Dyeing
                 </a>
             </div>
         </div>
-    </x-slot>
 
-    <!-- Compact Telemetry KPI Strip -->
-    <section class="mb-3" aria-label="Warehouse Yarn Stock Telemetry">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            
-            <!-- Metric 1: Total Stock Weight -->
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface border border-line shadow-2xs">
-                <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Physical Reserves</span>
-                    <div class="text-sm font-bold text-ink tabular-nums leading-tight mt-0.5">
-                        {{ \App\Support\Decimal::display($metrics['total_kg'] ?? '0') }} <span class="text-xs font-semibold text-accent">kg</span>
-                        <span class="text-[11px] font-normal text-muted ml-1">({{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::fromKg($metrics['total_kg'] ?? '0', 'lb')) }} lb)</span>
-                    </div>
+        {{-- Notebook 3-Tab Bar + Simple Search --}}
+        <div class="panel overflow-hidden border border-line bg-surface">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/50 px-4 py-3">
+                <div class="stage-tabs" role="tablist">
+                    <button type="button"
+                            @click="tab = 'yarn'"
+                            :class="{ 'is-active': tab === 'yarn' }"
+                            class="stage-tab">
+                        <span class="stage-tab-num">১</span>
+                        <span>সুতা</span>
+                        <span class="stage-tab-sub">Yarn</span>
+                        <span class="stage-tab-count">{{ $yarns->total() }}</span>
+                    </button>
+
+                    <button type="button"
+                            @click="tab = 'knitting'"
+                            :class="{ 'is-active': tab === 'knitting' }"
+                            class="stage-tab">
+                        <span class="stage-tab-num">২</span>
+                        <span>নিটিং</span>
+                        <span class="stage-tab-sub">Knitting</span>
+                        <span class="stage-tab-count">{{ $knittingJobs->count() }}</span>
+                    </button>
+
+                    <button type="button"
+                            @click="tab = 'dyeing'"
+                            :class="{ 'is-active': tab === 'dyeing' }"
+                            class="stage-tab">
+                        <span class="stage-tab-num">৩</span>
+                        <span>ডাইং</span>
+                        <span class="stage-tab-sub">Dyeing</span>
+                        <span class="stage-tab-count">{{ $dyeingJobs->count() }}</span>
+                    </button>
+
+                    <a href="{{ route('fabric.index') }}" class="stage-tab">
+                        <span class="stage-tab-num">৪</span>
+                        <span>কাপড়</span>
+                        <span class="stage-tab-sub">Fabric</span>
+                    </a>
                 </div>
-                <span class="pill font-mono text-[10px]">{{ $metrics['total_varieties'] }} items</span>
+
+                <form method="GET" action="{{ route('yarns.index') }}" class="flex items-center gap-2">
+                    <input type="hidden" name="tab" :value="tab">
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-muted">
+                            <x-icon name="search" class="h-3.5 w-3.5"/>
+                        </span>
+                        <input id="list-search"
+                               type="text"
+                               name="q"
+                               value="{{ request('q') }}"
+                               placeholder="খুঁজুন · Search..."
+                               class="w-48 sm:w-56 rounded-lg border border-line bg-surface py-1.5 pl-8 pr-3 text-sm focus:border-accent">
+                    </div>
+                    @if(request('q'))
+                        <a href="{{ route('yarns.index') }}" class="text-xs font-medium text-muted hover:text-ink">Clear</a>
+                    @endif
+                </form>
             </div>
 
-            <!-- Metric 2: Estimated Stock Valuation -->
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface border border-line shadow-2xs">
-                <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Est. Valuation</span>
-                    <div class="text-sm font-bold text-ink tabular-nums leading-tight mt-0.5">
-                        <span class="text-xs text-muted font-normal mr-0.5">{{ $currency }}</span>{{ \App\Support\Decimal::display($metrics['total_valuation'] ?? '0', 2) }}
-                    </div>
-                </div>
-                <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">ACTIVE</span>
-            </div>
-
-            <!-- Metric 3: Total Bags in Warehouse -->
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface border border-line shadow-2xs">
-                <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Standard Bags</span>
-                    <div class="text-sm font-bold text-ink tabular-nums leading-tight mt-0.5">
-                        {{ \App\Support\Decimal::display($metrics['total_bags'] ?? '0', 1, true) }} <span class="text-xs font-normal text-muted">bags</span>
-                    </div>
-                </div>
-                <span class="pill font-mono text-[10px]">FLOOR</span>
-            </div>
-
-            <!-- Metric 4: Stock Health & Low-Stock Alerts -->
-            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface border border-line shadow-2xs">
-                <div>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Stock Health</span>
-                    <div class="text-sm font-bold tabular-nums leading-tight mt-0.5 {{ ($metrics['low_stock_count'] ?? 0) > 0 ? 'text-amber-700' : 'text-emerald-700' }}">
-                        {{ $metrics['low_stock_count'] ?? 0 }} <span class="text-xs font-normal text-muted">low / critical</span>
-                    </div>
-                </div>
-                @if(($metrics['low_stock_count'] ?? 0) > 0)
-                    <span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">Reorder</span>
-                @else
-                    <span class="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">Optimal</span>
+            {{-- TAB 1: YARN (সুতা) --}}
+            <div x-show="tab === 'yarn'" class="overflow-x-auto">
+                <table class="w-full border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-raised/80 text-ink">
+                            <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">সুতার নাম · Yarn</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">দাম · Price</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">মজুদ · Stock</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">ব্যাগ · Bags</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">মোট টাকা · Value</th>
+                            <th class="border border-line px-3 py-2.5 text-center font-semibold">কাজ · Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($yarns as $index => $yarn)
+                            @php
+                                $availableKg = (string) ($yarn->available_kg ?? '0');
+                                $availableUnit = \App\Modules\Yarn\UnitConverter::fromKg($availableKg, $defaultUnit);
+                                $bags = \App\Modules\Yarn\UnitConverter::bags($availableKg, $yarn->bag_size_kg);
+                                $valuation = (string) \App\Support\Decimal::of($availableKg)->multipliedBy($yarn->price_per_kg ?? '0');
+                            @endphp
+                            <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
+                                <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">
+                                    {{ $yarns->firstItem() + $index }}
+                                </td>
+                                <td class="border border-line px-3 py-2.5">
+                                    <a href="{{ route('yarns.show', $yarn) }}" class="font-semibold text-ink hover:underline">
+                                        {{ $yarn->name }}
+                                    </a>
+                                    <div class="text-xs text-muted">{{ $yarn->yarn_type }} · {{ $yarn->country_of_origin }}</div>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right tabular-nums">
+                                    {{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::priceFromKg($yarn->price_per_kg, $yarn->price_unit), 2) }}
+                                    <span class="text-xs text-muted">{{ $currency }}/{{ $yarn->price_unit }}</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($availableUnit) }} <span class="text-xs font-normal text-muted">{{ $defaultUnit }}</span>
+                                    @if($defaultUnit !== 'kg')
+                                        <div class="text-xs font-normal text-muted">{{ \App\Support\Decimal::display($availableKg) }} kg</div>
+                                    @endif
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    @if($yarn->bag_size_kg)
+                                        {{ \App\Support\Decimal::display($bags, 2, true) }} <span class="text-xs font-normal text-muted">ব্যাগ</span>
+                                    @else
+                                        <span class="text-muted">—</span>
+                                    @endif
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($valuation, 2) }} <span class="text-xs font-normal text-muted">{{ $currency }}</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-center">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ route('yarns.show', $yarn) }}#add-stock" class="btn btn-primary btn-xs">+ স্টক</a>
+                                        <a href="{{ route('yarns.edit', $yarn) }}" class="btn btn-secondary btn-xs">এডিট</a>
+                                        <form method="POST" action="{{ route('yarns.destroy', $yarn) }}" onsubmit="return confirm('এই সুতা ডিলিট করবেন?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-secondary btn-xs text-rose-700">ডিলিট</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="border border-line px-4 py-8 text-center text-muted">
+                                    কোনো সুতা নেই · No yarn added yet.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-raised/90 font-bold text-ink">
+                            <td colspan="3" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                {{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::fromKg($metrics['total_kg'] ?? '0', $defaultUnit)) }} {{ $defaultUnit }}
+                                @if($defaultUnit !== 'kg')
+                                    <div class="text-xs font-normal text-muted">{{ \App\Support\Decimal::display($metrics['total_kg'] ?? '0') }} kg</div>
+                                @endif
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                {{ \App\Support\Decimal::display($metrics['total_bags'] ?? '0', 2, true) }} ব্যাগ
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                {{ \App\Support\Decimal::display($metrics['total_valuation'] ?? '0', 2) }} {{ $currency }}
+                            </td>
+                            <td class="border border-line px-3 py-3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                @if($yarns->hasPages())
+                    <div class="p-4">{{ $yarns->links('components.pagination') }}</div>
                 @endif
             </div>
 
-        </div>
-    </section>
-
-    <!-- Main Data Panel with High-End Futuristic Table & Filter Bar -->
-    <div class="panel shadow-2xs border border-line bg-surface rounded-xl overflow-hidden">
-        <!-- Compact Toolbar -->
-        <div class="px-3.5 py-2 border-b border-line/70 bg-gradient-to-r from-surface via-raised/30 to-surface flex flex-wrap items-center justify-between gap-2.5">
-            <form method="GET" class="flex flex-wrap items-center gap-2">
-                <div class="relative min-w-[220px]">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-muted">
-                        <x-icon name="search" class="h-3.5 w-3.5"/>
-                    </span>
-                    <input id="list-search" 
-                           type="text" 
-                           name="q" 
-                           value="{{ request('q') }}" 
-                           placeholder="Search yarn, spec, origin..." 
-                           class="w-full pl-8 pr-3 py-1 text-xs bg-surface border border-line rounded-lg focus:border-accent transition">
-                </div>
-                
-                <div class="flex items-center gap-1.5">
-                    <select id="list-sort" name="sort" class="text-xs font-medium py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent cursor-pointer">
-                        <option value="name" @selected(request('sort','name')==='name')>Sort: Yarn Name</option>
-                        <option value="yarn_type" @selected(request('sort')==='yarn_type')>Sort: Type / Spec</option>
-                        <option value="country_of_origin" @selected(request('sort')==='country_of_origin')>Sort: Origin</option>
-                        <option value="price_per_kg" @selected(request('sort')==='price_per_kg')>Sort: Price</option>
-                    </select>
-
-                    <select name="direction" aria-label="Sort direction" class="text-xs font-medium py-1 px-2 bg-surface border border-line rounded-lg text-ink focus:border-accent cursor-pointer">
-                        <option value="asc" @selected(request('direction','asc')==='asc')>Asc ↑</option>
-                        <option value="desc" @selected(request('direction')==='desc')>Desc ↓</option>
-                    </select>
-
-                    <button type="submit" class="btn btn-secondary btn-xs">
-                        <x-icon name="sliders" class="h-3 w-3 text-accent"/>
-                        Apply
-                    </button>
-                    @if(request()->hasAny(['q', 'sort', 'direction']))
-                        <a href="{{ route('yarns.index') }}" class="text-xs text-muted hover:text-ink font-medium px-1.5">Reset</a>
-                    @endif
-                </div>
-            </form>
-
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-raised border border-line text-[11px] font-semibold text-ink">
-                    <span class="h-1.5 w-1.5 rounded-full bg-accent animate-pulse"></span>
-                    {{ $yarns->total() }} {{ Str::plural('Lot', $yarns->total()) }}
-                </span>
+            {{-- TAB 2: KNITTING (নিটিং) --}}
+            <div x-show="tab === 'knitting'" x-cloak class="overflow-x-auto">
+                <table class="w-full border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-raised/80 text-ink">
+                            <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">তারিখ · Date</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">লট · Lot</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">নিটিং পার্টনার ও সুতা · Partner & Yarn</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">সুতা দিয়েছি · Input</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">কাপড় পেয়েছি · Output</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">অপচয় · Waste</th>
+                            <th class="border border-line px-3 py-2.5 text-center font-semibold">কাজ · Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($knittingJobs as $index => $job)
+                            @php $totals = \App\Support\JobTotals::knitting($job); @endphp
+                            <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
+                                <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $index + 1 }}</td>
+                                <td class="border border-line px-3 py-2.5 tabular-nums">{{ $job->entry_date?->format('d/m/y') ?? '—' }}</td>
+                                <td class="border border-line px-3 py-2.5 font-mono font-semibold">
+                                    <a href="{{ route('knitting-jobs.show', $job) }}" class="hover:underline">{{ $job->lot->lot_number }}</a>
+                                </td>
+                                <td class="border border-line px-3 py-2.5">
+                                    <div class="font-semibold text-ink">{{ $job->company?->name ?? '—' }}</div>
+                                    <div class="text-xs text-muted">{{ $job->yarnLinks->map(fn ($l) => $l->yarn?->name)->filter()->implode(', ') ?: '—' }}</div>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($totals['input']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($totals['output']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ $totals['waste'] !== null ? number_format((float) $totals['waste'], 2).'%' : '—' }}
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-center">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ route('dyeing-jobs.create', ['lot_id' => $job->lot_id]) }}" class="btn btn-primary btn-xs">ডাইং →</a>
+                                        <a href="{{ route('knitting-jobs.edit', $job) }}" class="btn btn-secondary btn-xs">এডিট</a>
+                                        <a href="{{ route('knitting-jobs.show', $job) }}" class="btn btn-secondary btn-xs">দেখুন</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="border border-line px-4 py-8 text-center text-muted">
+                                    কোনো নিটিং এন্ট্রি নেই · No knitting jobs yet.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-raised/90 font-bold text-ink">
+                            <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($knittingTotals['input_kg']) }} kg</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($knittingTotals['output_kg']) }} kg</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ (float) $knittingTotals['input_kg'] > 0 ? number_format((float) \App\Support\WasteCalculator::percent($knittingTotals['input_kg'], $knittingTotals['output_kg']), 2).'%' : '—' }}</td>
+                            <td class="border border-line px-3 py-3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
-        </div>
 
-        <!-- Table Container -->
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead>
-                    <tr class="border-b border-line">
-                        <th class="w-10 text-center font-mono">#</th>
-                        <th>Yarn & Identification</th>
-                        <th>Spec & Density</th>
-                        <th>Origin</th>
-                        <th class="number">Unit Price</th>
-                        <th class="number">Stock Reserve ({{ strtoupper($defaultUnit) }})</th>
-                        <th class="number">Standard Bags</th>
-                        <th class="number pr-4">Quick Control</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-[#e4e6ec]">
-                    @forelse($yarns as $index => $yarn)
-                        @php
-                            $availableKg = (string)($yarn->available_kg ?? '0');
-                            $isDepleted = \App\Support\Decimal::of($availableKg)->isZero() || \App\Support\Decimal::of($availableKg)->isNegative();
-                            $isLow = !$isDepleted && \App\Support\Decimal::of($availableKg)->isLessThan('100');
-                        @endphp
-                        <tr class="group transition-all duration-120 hover:bg-[#edf3dc] even:bg-[#f8f9fc]">
-                            <!-- Row Index -->
-                            <td class="text-center font-mono text-xs text-muted/80">
-                                {{ str_pad((string)($yarns->firstItem() + $index), 2, '0', STR_PAD_LEFT) }}
-                            </td>
-
-                            <!-- Yarn Name & Identity -->
-                            <td>
-                                <div class="flex items-center gap-2 py-0.5">
-                                    <a class="font-bold text-ink text-xs hover:text-accent transition inline-flex items-center gap-1" href="{{ route('yarns.show', $yarn) }}">
-                                        {{ $yarn->name }}
-                                    </a>
-                                    @if($isDepleted)
-                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Depleted</span>
-                                    @elseif($isLow)
-                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Low Stock</span>
+            {{-- TAB 3: DYEING (ডাইং) --}}
+            <div x-show="tab === 'dyeing'" x-cloak class="overflow-x-auto">
+                <table class="w-full border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-raised/80 text-ink">
+                            <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">তারিখ · Date</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">লট · Lot</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">ডাইং পার্টনার ও রঙ · Partner & Colors</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">দিয়েছি · Given</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">ফেরত পেয়েছি · Returned</th>
+                            <th class="border border-line px-3 py-2.5 text-center font-semibold">কাজ · Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($dyeingJobs as $index => $job)
+                            @php $totals = \App\Support\JobTotals::dyeing($job->colorBlocks->flatMap->rows); @endphp
+                            <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
+                                <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $index + 1 }}</td>
+                                <td class="border border-line px-3 py-2.5 tabular-nums">{{ $job->entry_date?->format('d/m/y') ?? '—' }}</td>
+                                <td class="border border-line px-3 py-2.5 font-mono font-semibold">
+                                    <a href="{{ route('dyeing-jobs.show', $job) }}" class="hover:underline">{{ $job->lot->lot_number }}</a>
+                                    @if($job->sources->isNotEmpty())
+                                        <div class="text-[10px] font-sans font-normal text-muted">
+                                            Merged: {{ $job->sources->pluck('sourceLot.lot_number')->filter()->unique()->implode(' + ') }}
+                                        </div>
                                     @endif
-                                    <span class="text-[10px] font-mono text-muted/60">#Y-{{ $yarn->id }}</span>
-                                </div>
-                            </td>
-
-                            <!-- Spec / Type -->
-                            <td>
-                                <span class="pill text-[11px] font-medium">
-                                    {{ $yarn->yarn_type }}
-                                </span>
-                            </td>
-
-                            <!-- Origin Country -->
-                            <td class="text-xs text-muted font-medium">
-                                {{ $yarn->country_of_origin }}
-                            </td>
-
-                            <!-- Unit Price -->
-                            <td class="number">
-                                <span class="font-semibold tabular-nums text-ink text-xs">
-                                    <span class="text-[10px] text-muted mr-0.5">{{ $currency }}</span>{{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::priceFromKg($yarn->price_per_kg, $yarn->price_unit), 2) }}
-                                </span>
-                                <span class="text-[10px] text-muted">/{{ $yarn->price_unit }}</span>
-                            </td>
-
-                            <!-- Stock Reserve -->
-                            <td class="number">
-                                <span class="font-bold tabular-nums text-ink text-xs">
-                                    {{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::fromKg($availableKg, $defaultUnit)) }}
-                                    <span class="text-[10px] font-normal text-muted">{{ $defaultUnit }}</span>
-                                </span>
-                                <span class="text-[10px] text-muted font-mono ml-1">
-                                    ({{ \App\Support\Decimal::display($availableKg) }} kg)
-                                </span>
-                            </td>
-
-                            <!-- Standard Bags -->
-                            <td class="number">
-                                <span class="pill font-mono font-bold text-[11px]">
-                                    {{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::bags($availableKg, $yarn->bag_size_kg), 2, true) }}
-                                </span>
-                            </td>
-
-                            <!-- Action Controls -->
-                            <td class="number whitespace-nowrap pr-4">
-                                <div class="inline-flex items-center gap-1">
-                                    <a href="{{ route('yarns.show', $yarn) }}" class="btn btn-secondary btn-xs">
-                                        View
-                                    </a>
-                                    <a href="{{ route('yarns.show', $yarn) }}#add-stock" class="btn btn-primary btn-xs">
-                                        + Stock
-                                    </a>
-                                    <a href="{{ route('yarns.edit', $yarn) }}" title="Edit yarn" class="btn btn-secondary btn-xs !px-1.5 text-muted hover:text-ink">
-                                        <x-icon name="pen" class="h-3 w-3"/>
-                                    </a>
-                                    <x-delete-button :action="route('yarns.destroy', $yarn)" label="Delete yarn" icon="trash" class="btn btn-danger btn-xs !px-1.5 cursor-pointer"/>
-                                </div>
-                            </td>
+                                </td>
+                                <td class="border border-line px-3 py-2.5">
+                                    <div class="font-semibold text-ink">{{ $job->company?->name ?? '—' }}</div>
+                                    <div class="text-xs text-muted">{{ $job->colorBlocks->map(fn ($b) => $b->color?->name)->filter()->implode(', ') ?: '—' }}</div>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($totals['given']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
+                                    {{ \App\Support\Decimal::display($totals['returned']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-center">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ route('dyeing-jobs.edit', $job) }}" class="btn btn-secondary btn-xs">এডিট</a>
+                                        <a href="{{ route('dyeing-jobs.show', $job) }}" class="btn btn-secondary btn-xs">দেখুন</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="border border-line px-4 py-8 text-center text-muted">
+                                    কোনো ডাইং এন্ট্রি নেই · No dyeing jobs yet.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-raised/90 font-bold text-ink">
+                            <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($dyeingTotals['given_kg']) }} kg</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($dyeingTotals['returned_kg']) }} kg</td>
+                            <td class="border border-line px-3 py-3"></td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="8" class="empty py-12 text-center">
-                                <div class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent-ink mb-2">
-                                    <x-icon name="spool" class="h-5 w-5"/>
-                                </div>
-                                <h3 class="text-sm font-bold text-ink">No yarn inventory found</h3>
-                                <p class="text-xs text-muted mt-0.5 max-w-sm mx-auto">Begin building your manufacturing floor catalog by recording your first raw material batch.</p>
-                                <div class="mt-3">
-                                    <a href="{{ route('yarns.create') }}" class="btn btn-primary">
-                                        <x-icon name="plus" class="h-3.5 w-3.5"/>
-                                        Add First Yarn
-                                    </a>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="px-3.5 py-2 border-t border-line/60 bg-raised/30">
-            {{ $yarns->links('components.pagination') }}
+                    </tfoot>
+                </table>
+            </div>
         </div>
     </div>
 </x-app-layout>

@@ -72,7 +72,7 @@
                 <tbody>
                     @forelse($expenses as $expense)
                         <tr>
-                            <td class="font-medium text-ink text-xs whitespace-nowrap">{{ $expense->expense_date->format('d/m/Y') }}</td>
+                            <td class="font-medium text-ink text-xs whitespace-nowrap">{{ $expense->expense_date->format('d/m/y') }}</td>
                             <td>
                                 <strong class="text-ink text-xs">{{ $expense->title }}</strong>
                                 @if($expense->notes)

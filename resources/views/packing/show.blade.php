@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-heading :title="'Packing Job #'.$job->id.' · '.$job->packing_date->format('d/m/Y')" subtitle="Review packed batches and packaging material consumption.">
+        <x-page-heading :title="'Packing Job #'.$job->id.' · '.$job->packing_date->format('d/m/y')" subtitle="Review packed batches and packaging material consumption.">
             <div class="flex items-center gap-2">
                 <a class="btn btn-secondary" href="{{ route('packing-jobs.index') }}">Back to list</a>
                 <a class="btn btn-secondary" href="{{ route('packing-jobs.edit', $job) }}">Edit</a>
@@ -130,6 +130,7 @@
                                     <a class="link font-bold" href="{{ route('lots.show', $row->lot) }}">
                                         {{ $row->lot->lot_number }}
                                     </a>
+                                    @if($row->batch_number)<span class="hint block text-[11px]">Batch <a class="link" href="{{ route('cutting-batches.show', ['batch' => $row->batch_number]) }}">{{ $row->batch_number }}</a></span>@endif
                                 </td>
                                 <td><strong>{{ $row->color }}</strong></td>
                                 <td><span class="pill">DIA {{ $row->dia }}</span></td>

@@ -21,7 +21,7 @@ class PackingJobRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:10000'],
             'rows' => ['required', 'array', 'min:1', 'max:500'],
             'rows.*' => ['required', 'array'],
-            'rows.*.group_key' => ['required', 'string', 'max:100', 'distinct'],
+            'rows.*.group_key' => ['required', 'string', 'max:255', 'distinct'],
             'rows.*.size' => ['nullable', 'string', 'max:50'],
             'rows.*.dozens' => ['nullable', new DecimalInput(3, false, '999999999.999')],
             'rows.*.pieces' => ['nullable', 'integer', 'between:0,11'],
