@@ -70,6 +70,7 @@ Before relying on a package's API, confirm its installed version:
 # Deployment
 
 - Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+- Production runs on Vercel (`garmentsos`) with TiDB Cloud (`garmentsos` database). Vercel does not run migrations automatically: whenever new migrations are added, use the `vercel-tidb-migrate` skill to run `php artisan migrate --force` against TiDB (with TLS via `MYSQL_ATTR_SSL_CA`) and never commit database credentials.
 
 === laravel/core rules ===
 
