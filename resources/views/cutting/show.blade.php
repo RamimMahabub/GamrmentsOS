@@ -1,6 +1,6 @@
 <x-app-layout>
 <x-slot name="header"><x-page-heading :title="'কাটিং খাতা · '.($type === 'cutting' ? 'Underpants Cutting' : ($type === 'rib' && $job->rows->first()?->lot?->isUnderpants() ? 'Underpants Rib' : ($type === 'rib' ? 'Sando Rib' : ucfirst($type)))).' #'.$job->id"><a class="btn btn-secondary" href="{{ route('cutting.'.$type.'.index', $type === 'rib' && $job->rows->first()?->lot?->isUnderpants() ? ['product' => 'underpants'] : []) }}">পিছনে · Back</a><a class="btn btn-primary" href="{{ route('cutting.'.$type.'.edit',$job) }}">এডিট · Edit</a><x-delete-button :action="route('cutting.'.$type.'.destroy',$job)"/></x-page-heading></x-slot>
-<x-cutting-flow :type="$type"/>
+<x-cutting-flow :type="$type" :product="$job->rows->first()?->lot?->isUnderpants() ? 'underpants' : null"/>
 @php
     $displayBatches = $job->rows->pluck('batch_number')->filter()->unique()->values();
     if ($displayBatches->isEmpty() && $job->batch_number) {

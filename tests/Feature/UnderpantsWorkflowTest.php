@@ -7,6 +7,8 @@ use App\Models\Company;
 use App\Models\CuttingJobRoll;
 use App\Models\Lot;
 use App\Models\ReturnedRoll;
+use App\Models\SewingJob;
+use App\Models\SewingJobRow;
 use App\Models\Staff;
 use App\Models\User;
 use App\Support\CuttingService;
@@ -531,5 +533,67 @@ class UnderpantsWorkflowTest extends TestCase
         $underForm->assertOk()
             ->assertSee('Underpants Rib Cutting')
             ->assertViewHas('form', fn (array $form): bool => $form['available']->contains('number', 'UNDER-RIB-02') && ! $form['available']->contains('number', 'SANDO-RIB-01'));
+    }
+
+    public function test_underpants_mode_is_preserved_across_cutting_and_sewing_stages(): void
+    {
+        $lot = Lot::create([
+            'lot_number' => 'UW-MODE-01',
+            'lot_date' => '2026-11-12',
+            'product_type' => 'boxer',
+            'current_stage' => 'cutting',
+            'total_weight_kg' => '20.000',
+        ]);
+
+        // 1. Underpants cutting index shows Bangla mode tabs and links Sewing stage tab with workflow=underpants
+        $this->actingAs($this->user)
+            ->get(route('cutting.cutting.index'))
+            ->assertOk()
+            ->assertSee('স্যান্ডো (গেঞ্জি)')
+            ->assertSee('Sando (Undershirt)')
+            ->assertSee('আন্ডারপ্যান্টস (বক্সার)')
+            ->assertSee('Underpants (Boxer / Underwear)')
+            ->assertSee(route('sewing-jobs.index', ['workflow' => 'underpants']), false);
+
+        // 2. Sewing index with workflow=underpants links Cutting stage tab to cutting.cutting.index
+        $this->actingAs($this->user)
+            ->get(route('sewing-jobs.index', ['workflow' => 'underpants']))
+            ->assertOk()
+            ->assertSee('স্যান্ডো (গেঞ্জি)')
+            ->assertSee('আন্ডারপ্যান্টস (বক্সার)')
+            ->assertSee(route('cutting.cutting.index'), false);
+
+        // 3. Sewing index with underpants lot_id (no explicit workflow) stays in underpants mode
+        $this->actingAs($this->user)
+            ->get(route('sewing-jobs.index', ['lot_id' => $lot->id]))
+            ->assertOk()
+            ->assertViewHas('workflow', 'underpants');
+
+        // 4. Sewing create form for shared step with workflow=underpants keeps workflow=underpants in Back, hidden input, and step links
+        $this->actingAs($this->user)
+            ->get(route('sewing-jobs.create', ['step' => 'qc_phase_1', 'workflow' => 'underpants']))
+            ->assertOk()
+            ->assertSee('name="workflow" value="underpants"', false)
+            ->assertSee(route('sewing-jobs.index', ['workflow' => 'underpants']), false)
+            ->assertSee(route('sewing-jobs.create', ['step' => 'iron', 'workflow' => 'underpants']));
+
+        // 5. Deleting an underpants sewing job redirects back to workflow=underpants
+        $sewingJob = SewingJob::create([
+            'staff_id' => $this->staff->id,
+            'sewing_date' => '2026-11-12',
+            'current_step' => 'ol_crotch',
+        ]);
+        SewingJobRow::create([
+            'sewing_job_id' => $sewingJob->id,
+            'lot_id' => $lot->id,
+            'color' => 'Navy',
+            'dia' => 32,
+            'group_key' => $lot->id.'|Navy|32|',
+            'stage_data' => ['step' => 'ol_crotch', 'dozens' => 1, 'pieces' => 0, 'total_pieces' => 12],
+        ]);
+
+        $this->actingAs($this->user)
+            ->delete(route('sewing-jobs.destroy', $sewingJob))
+            ->assertRedirect(route('sewing-jobs.index', ['workflow' => 'underpants']));
     }
 }

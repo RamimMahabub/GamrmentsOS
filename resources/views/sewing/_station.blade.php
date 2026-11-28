@@ -231,8 +231,8 @@
                                 <td class="number font-medium text-rose-700">{{ \App\Support\Decimal::display($rejected, 0, true) }} pcs</td>
                                 <td>
                                     <div class="flex items-center gap-2 justify-end">
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', $stationJob) }}">Edit</a>
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', $stationJob) }}">View</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">Edit</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">View</a>
                                     </div>
                                 </td>
                             </tr>
@@ -257,8 +257,8 @@
                                 <td class="number font-semibold">{{ \App\Support\Decimal::display($ironedPieces, 0, true) }} pcs</td>
                                 <td>
                                     <div class="flex items-center gap-2 justify-end">
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', $stationJob) }}">Edit</a>
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', $stationJob) }}">View</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">Edit</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">View</a>
                                     </div>
                                 </td>
                             </tr>
@@ -289,8 +289,8 @@
                                 @endif
                                 <td>
                                     <div class="flex items-center gap-2 justify-end">
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', $stationJob) }}">Edit</a>
-                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', $stationJob) }}">View</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.edit', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">Edit</a>
+                                        <a class="link text-xs" href="{{ route('sewing-jobs.show', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">View</a>
                                     </div>
                                 </td>
                             </tr>

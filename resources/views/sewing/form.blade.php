@@ -1,8 +1,9 @@
 <x-app-layout>
-    <x-slot name="header"><x-page-heading :title="($job->exists ? 'Edit' : 'Record').' sewing · '.strtoupper(str_replace('_', ' ', $step))" subtitle="Release each batch from one sewing station to the next."><a class="btn btn-secondary" href="{{ route('sewing-jobs.index') }}">Back</a></x-page-heading></x-slot>
+    <x-slot name="header"><x-page-heading :title="($job->exists ? 'Edit' : 'Record').' sewing · '.strtoupper(str_replace('_', ' ', $step))" subtitle="Release each batch from one sewing station to the next."><a class="btn btn-secondary" href="{{ route('sewing-jobs.index', ['workflow' => $workflow]) }}">Back</a></x-page-heading></x-slot>
     <form method="POST" action="{{ $job->exists ? route('sewing-jobs.update', $job) : route('sewing-jobs.store') }}" x-data="sewingForm(@js(['available' => $available, 'rows' => $rows, 'step' => $step]))" class="space-y-6">
         @csrf @if($job->exists) @method('PUT') @endif
         <input type="hidden" name="current_step" value="{{ $step }}">
+        <input type="hidden" name="workflow" value="{{ $workflow }}">
         <section class="panel grid gap-5 p-6 sm:grid-cols-3">
             <label class="field">Date<input type="date" required name="sewing_date" value="{{ old('sewing_date', $job->sewing_date?->toDateString() ?? now()->toDateString()) }}"></label>
             <label class="field">Operator<select required name="staff_id"><option value="">Choose active staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>@endforeach</select></label>
@@ -35,7 +36,7 @@
             </div>
             <div class="sewing-stage-path">
                 @foreach($steps as $stage)
-                    <a class="{{ $stage === $step ? 'active' : '' }}" href="{{ route('sewing-jobs.create', ['step' => $stage]) }}">{{ strtoupper(str_replace('_', ' ', $stage)) }}</a>
+                    <a class="{{ $stage === $step ? 'active' : '' }}" href="{{ route('sewing-jobs.create', ['step' => $stage, 'workflow' => $workflow]) }}">{{ strtoupper(str_replace('_', ' ', $stage)) }}</a>
                     @if(!$loop->last)<span>→</span>@endif
                 @endforeach
             </div>

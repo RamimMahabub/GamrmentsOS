@@ -395,7 +395,7 @@
                 @endif
             </p>
         </div>
-        <a class="link text-xs" href="{{ route('sewing-jobs.index', ['lot_id' => $lot->id]) }}">Open Sewing Module &rarr;</a>
+        <a class="link text-xs" href="{{ route('sewing-jobs.index', ['lot_id' => $lot->id, 'workflow' => $lot->isUnderpants() ? 'underpants' : 'sando']) }}">Open Sewing Module &rarr;</a>
     </div>
 
     @php
@@ -458,7 +458,7 @@
         <div class="p-10 text-center text-muted">
             No sewing operations recorded for this lot yet.
             <div class="mt-3">
-                <a class="btn btn-secondary text-xs" href="{{ route('sewing-jobs.index', ['lot_id' => $lot->id]) }}">Go to Sewing &rarr;</a>
+                <a class="btn btn-secondary text-xs" href="{{ route('sewing-jobs.index', ['lot_id' => $lot->id, 'workflow' => $lot->isUnderpants() ? 'underpants' : 'sando']) }}">Go to Sewing &rarr;</a>
             </div>
         </div>
     @else

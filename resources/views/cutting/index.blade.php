@@ -26,18 +26,29 @@
         </div>
     </x-slot>
 
-    <div class="mb-3">
+    @php
+        $workflow = ($type === 'cutting' || ($type === 'rib' && ($product ?? '') === 'underpants')) ? 'underpants' : 'sando';
+    @endphp
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
         <div class="stage-tabs">
             <span class="stage-tab is-active">
                 <span class="stage-tab-num">১</span><span>কাটিং</span><span class="stage-tab-sub">Cutting</span>
             </span>
-            <a href="{{ route('sewing-jobs.index') }}" class="stage-tab">
+            <a href="{{ route('sewing-jobs.index', ['workflow' => $workflow]) }}" class="stage-tab">
                 <span class="stage-tab-num">২</span><span>সুইং · আয়রন</span><span class="stage-tab-sub">Sewing · Iron</span>
+            </a>
+        </div>
+        <div class="stage-tabs" role="group" aria-label="পণ্য মোড · Product mode">
+            <a href="{{ route('cutting.body.index') }}" class="stage-tab {{ $workflow === 'sando' ? 'is-active' : '' }}">
+                <span>স্যান্ডো (গেঞ্জি)</span><span class="stage-tab-sub">Sando (Undershirt)</span>
+            </a>
+            <a href="{{ route('cutting.cutting.index') }}" class="stage-tab {{ $workflow === 'underpants' ? 'is-active' : '' }}">
+                <span>আন্ডারপ্যান্টস (বক্সার)</span><span class="stage-tab-sub">Underpants (Boxer / Underwear)</span>
             </a>
         </div>
     </div>
 
-    <x-cutting-flow :type="$type"/>
+    <x-cutting-flow :type="$type" :product="$product ?? null"/>
 
     <div class="panel shadow-2xs border border-line bg-surface rounded-xl overflow-hidden">
         <div class="px-4 py-2.5 border-b border-line/70 flex flex-wrap items-center justify-between gap-2.5">
@@ -66,7 +77,7 @@
                 </select>
                 <button type="submit" class="btn btn-secondary btn-xs">খুঁজুন · Filter</button>
                 @if(request()->hasAny(['from', 'to', 'staff_id', 'lot_id', 'color']))
-                    <a href="{{ route('cutting.'.$type.'.index') }}" class="text-xs text-muted hover:text-ink px-1">Reset</a>
+                    <a href="{{ route('cutting.'.$type.'.index', ($type === 'rib' && ($product ?? '') === 'underpants') ? ['product' => 'underpants'] : []) }}" class="text-xs text-muted hover:text-ink px-1">Reset</a>
                 @endif
             </form>
         </div>

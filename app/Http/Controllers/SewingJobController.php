@@ -29,6 +29,12 @@ class SewingJobController extends Controller
             'workflow' => ['nullable', 'string', 'in:sando,underpants'],
         ]);
 
+        $workflow = $request->query('workflow');
+        if (! $workflow && $request->filled('lot_id')) {
+            $workflow = Lot::find($request->integer('lot_id'))?->isUnderpants() ? 'underpants' : 'sando';
+        }
+        $workflow = $workflow === 'underpants' ? 'underpants' : 'sando';
+
         $filteredJobs = SewingJob::with(['staff', 'rows.lot'])
             ->when($request->from, fn ($q) => $q->whereDate('sewing_date', '>=', $request->from))
             ->when($request->to, fn ($q) => $q->whereDate('sewing_date', '<=', $request->to))
@@ -66,14 +72,26 @@ class SewingJobController extends Controller
         $sandoJobs = $overviewJobs->filter(fn (SewingJob $job) => ! (bool) $job->rows->first()?->lot?->isUnderpants())->values();
         $underpantsJobs = $overviewJobs->filter(fn (SewingJob $job) => (bool) $job->rows->first()?->lot?->isUnderpants())->values();
 
+        // Preload shared station lookup data once instead of querying per station (~16x) and per batch (N+1)
+        $preloadedCuttingGroups = CuttingJobRoll::with(['job', 'lot'])
+            ->whereIn('cutting_type', ['body', 'cutting', 'neck'])
+            ->whereHas('job')
+            ->get()
+            ->groupBy(fn (CuttingJobRoll $row): string => CuttingBatch::key($row->lot_id, (string) $row->color, $row->dia, $row->batch_number));
+        $preloadedSewingRows = SewingJobRow::with('job:id,current_step')
+            ->get()
+            ->groupBy(fn (SewingJobRow $row): string => CuttingBatch::normalizeKey((string) $row->group_key));
+        $activeStaffs = Staff::where('is_active', true)->orderBy('name')->get();
+        $allLots = Lot::latest('id')->get();
+
         // Station panels separated by workflow so shared steps (QC 1, Iron, QC 2) never mix batches or jobs
         $sandoStationPanels = collect($steps)->mapWithKeys(fn (array $step): array => [$step['key'] => [
-            ...$this->formData(new SewingJob, $step['key'], 'sando'),
+            ...$this->formData(new SewingJob, $step['key'], 'sando', $preloadedCuttingGroups, $preloadedSewingRows, $activeStaffs),
             'stationJobs' => $sandoJobs->where('current_step', $step['key'])->values(),
         ]])->all();
 
         $underpantsStationPanels = collect($underpantsSteps)->mapWithKeys(fn (array $step): array => [$step['key'] => [
-            ...$this->formData(new SewingJob, $step['key'], 'underpants'),
+            ...$this->formData(new SewingJob, $step['key'], 'underpants', $preloadedCuttingGroups, $preloadedSewingRows, $activeStaffs),
             'stationJobs' => $underpantsJobs->where('current_step', $step['key'])->values(),
         ]])->all();
 
@@ -135,6 +153,7 @@ class SewingJobController extends Controller
         ];
 
         return view('sewing.index', [
+            'workflow' => $workflow,
             'jobs' => $jobs,
             'sandoOverview' => $sandoOverview,
             'underpantsOverview' => $underpantsOverview,
@@ -145,9 +164,9 @@ class SewingJobController extends Controller
             'sandoStationPanels' => $sandoStationPanels,
             'underpantsStationPanels' => $underpantsStationPanels,
             'staffs' => Staff::orderBy('name')->get(),
-            'sandoLots' => Lot::where('product_type', 'sando')->latest('id')->get(),
-            'underpantsLots' => Lot::whereIn('product_type', ['boxer', 'underwear'])->latest('id')->get(),
-            'lots' => Lot::latest('id')->get(),
+            'sandoLots' => $allLots->where('product_type', 'sando')->values(),
+            'underpantsLots' => $allLots->whereIn('product_type', ['boxer', 'underwear'])->values(),
+            'lots' => $allLots,
         ]);
     }
 
@@ -201,9 +220,13 @@ class SewingJobController extends Controller
 
     public function destroy(SewingJob $sewingJob, SewingService $service): RedirectResponse
     {
+        $workflow = request('workflow');
+        if (! $workflow) {
+            $workflow = $sewingJob->rows->first()?->lot?->isUnderpants() ? 'underpants' : 'sando';
+        }
         $service->delete($sewingJob);
 
-        return to_route('sewing-jobs.index')->with('status', 'Sewing job deleted.');
+        return to_route('sewing-jobs.index', ['workflow' => $workflow])->with('status', 'Sewing job deleted.');
     }
 
     private function form(SewingJob $job): View
@@ -217,8 +240,14 @@ class SewingJobController extends Controller
         return view('sewing.form', $this->formData($job, $step, $workflow));
     }
 
-    private function formData(SewingJob $job, string $step, ?string $workflow = null): array
-    {
+    private function formData(
+        SewingJob $job,
+        string $step,
+        ?string $workflow = null,
+        ?Collection $preloadedCuttingGroups = null,
+        ?Collection $preloadedSewingRows = null,
+        ?Collection $activeStaffs = null,
+    ): array {
         $sandoSteps = ['fold', 'lock', 'down', 'neck_join', 'neck_finishing', 'qc_phase_1', 'iron', 'qc_phase_2'];
         $underpantsFlow = SewingService::getUnderpantsFlow();
         $allowedSteps = array_unique(array_merge($sandoSteps, $underpantsFlow, ['over_lock', 'elastic_join']));
@@ -235,7 +264,17 @@ class SewingJobController extends Controller
 
         $jobId = $job->id;
 
-        $available = CuttingJobRoll::with(['job', 'lot'])->whereIn('cutting_type', ['body', 'cutting', 'neck'])->whereHas('job')->get()->groupBy(fn (CuttingJobRoll $row): string => CuttingBatch::key($row->lot_id, (string) $row->color, $row->dia, $row->batch_number))->map(function (Collection $group, string $key) use ($step, $jobId, $workflow): ?array {
+        $cuttingGroups = $preloadedCuttingGroups ?? CuttingJobRoll::with(['job', 'lot'])
+            ->whereIn('cutting_type', ['body', 'cutting', 'neck'])
+            ->whereHas('job')
+            ->get()
+            ->groupBy(fn (CuttingJobRoll $row): string => CuttingBatch::key($row->lot_id, (string) $row->color, $row->dia, $row->batch_number));
+
+        $sewingRowsByGroup = $preloadedSewingRows ?? SewingJobRow::with('job:id,current_step')
+            ->get()
+            ->groupBy(fn (SewingJobRow $row): string => CuttingBatch::normalizeKey((string) $row->group_key));
+
+        $available = $cuttingGroups->map(function (Collection $group, string $key) use ($step, $jobId, $workflow, $sewingRowsByGroup): ?array {
             $firstRoll = $group->first();
             if (! $firstRoll || ! $firstRoll->lot) {
                 return null;
@@ -267,7 +306,26 @@ class SewingJobController extends Controller
                 $neckPieces = Decimal::of(Decimal::sum($neck->map(fn (CuttingJobRoll $row): string => $row->pieces ?? (string) Decimal::of($row->dozens)->multipliedBy(12))));
             }
 
-            $remaining = SewingService::getAvailableForStep($firstRoll->lot, $key, $step, $jobId);
+            $flow = SewingService::getFlowForLot($firstRoll->lot);
+            $stepIndex = array_search($step, $flow, true);
+            if ($stepIndex === false) {
+                return null;
+            }
+
+            $groupSewingRows = $sewingRowsByGroup->get(CuttingBatch::normalizeKey($key), collect());
+
+            if ($stepIndex === 0) {
+                $capacity = $isUnderpants
+                    ? $bodyPieces
+                    : ($bodyPieces->isLessThan($neckPieces) ? $bodyPieces : $neckPieces);
+            } elseif ($step === 'iron') {
+                $capacity = SewingService::getCompletedPiecesFromRows($groupSewingRows, 'qc_phase_1');
+            } else {
+                $capacity = SewingService::getCompletedPiecesFromRows($groupSewingRows, $flow[$stepIndex - 1]);
+            }
+
+            $usedDecimal = SewingService::getStepUsedPiecesFromRows($groupSewingRows, $step, $jobId);
+            $remaining = $capacity->minus($usedDecimal);
 
             if (! $remaining->isPositive()) {
                 return null;
@@ -281,11 +339,9 @@ class SewingJobController extends Controller
             $cutTotalDozens = intdiv($cutTotalPieces, 12);
             $cutTotalPiecesRemainder = $cutTotalPieces % 12;
 
-            $flow = SewingService::getFlowForLot($firstRoll->lot);
-            $stepIndex = array_search($step, $flow, true);
             $isFirstStep = ($stepIndex === 0);
 
-            $usedPieces = (int) SewingService::getStepUsedPieces($key, $step, $jobId)->toInt();
+            $usedPieces = (int) $usedDecimal->toInt();
             $usedDozens = intdiv($usedPieces, 12);
             $usedPiecesRemainder = $usedPieces % 12;
 
@@ -359,6 +415,6 @@ class SewingJobController extends Controller
             ];
         })->all() : []);
 
-        return ['job' => $job, 'step' => $step, 'steps' => $steps, 'staffs' => Staff::where('is_active', true)->orderBy('name')->get(), 'available' => $available, 'rows' => array_values($rows)];
+        return ['job' => $job, 'step' => $step, 'steps' => $steps, 'workflow' => $isUnderpantsStep ? 'underpants' : 'sando', 'staffs' => $activeStaffs ?? Staff::where('is_active', true)->orderBy('name')->get(), 'available' => $available, 'rows' => array_values($rows)];
     }
 }

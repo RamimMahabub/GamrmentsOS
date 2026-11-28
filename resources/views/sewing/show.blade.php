@@ -1,5 +1,8 @@
 <x-app-layout>
-    <x-slot name="header"><x-page-heading :title="'সুইং খাতা · '.$job->sewing_date->format('d/m/y')" :subtitle="$job->staff->name"><div class="flex gap-2"><a class="btn btn-secondary" href="{{ route('sewing-jobs.edit', $job) }}">এডিট · Edit</a><a class="btn btn-secondary" href="{{ route('sewing-jobs.index') }}">পিছনে · Back</a></div></x-page-heading></x-slot>
+    @php
+        $jobWorkflow = request('workflow') ?: ($job->rows->first()?->lot?->isUnderpants() ? 'underpants' : 'sando');
+    @endphp
+    <x-slot name="header"><x-page-heading :title="'সুইং খাতা · '.$job->sewing_date->format('d/m/y')" :subtitle="$job->staff->name"><div class="flex gap-2"><a class="btn btn-secondary" href="{{ route('sewing-jobs.edit', ['sewing_job' => $job, 'workflow' => $jobWorkflow]) }}">এডিট · Edit</a><a class="btn btn-secondary" href="{{ route('sewing-jobs.index', ['workflow' => $jobWorkflow]) }}">পিছনে · Back</a></div></x-page-heading></x-slot>
     <section class="panel overflow-hidden">
         <div class="panel-head">
             <div>

@@ -9,6 +9,7 @@ use App\Models\SewingJobRow;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -51,6 +52,43 @@ class SewingService
     {
         return CuttingJobRoll::query()->where('lot_id', $lotId)->where('color', $color)->where('dia', $dia)
             ->when($batch !== null, fn ($q) => $q->where('batch_number', $batch));
+    }
+
+    public static function getCompletedPiecesFromRows(Collection $rows, string $step, ?int $excludeJobId = null): BigDecimal
+    {
+        if ($excludeJobId !== null) {
+            $rows = $rows->where('sewing_job_id', '!=', $excludeJobId);
+        }
+
+        if (in_array($step, self::STEPS, true)) {
+            $colD = "{$step}_dozens";
+            $colP = "{$step}_pieces";
+
+            return Decimal::of(Decimal::sum($rows->pluck($colD)))->multipliedBy(12)
+                ->plus(Decimal::sum($rows->pluck($colP)));
+        }
+
+        $matching = $rows->filter(fn (SewingJobRow $r): bool => ($r->stage_data['step'] ?? null) === $step || $r->job?->current_step === $step);
+        $total = Decimal::sum($matching->map(fn (SewingJobRow $r): string => (string) ($r->stage_data['total_pieces'] ?? (Decimal::of($r->stage_data['dozens'] ?? 0)->multipliedBy(12)->plus($r->stage_data['pieces'] ?? 0)))));
+
+        return Decimal::of($total);
+    }
+
+    public static function getStepUsedPiecesFromRows(Collection $rows, string $step, ?int $excludeJobId = null): BigDecimal
+    {
+        if ($excludeJobId !== null) {
+            $rows = $rows->where('sewing_job_id', '!=', $excludeJobId);
+        }
+
+        if (in_array($step, ['qc_phase_1', 'qc_phase_2'], true)) {
+            $passed = Decimal::of(Decimal::sum($rows->pluck("{$step}_dozens")))->multipliedBy(12)
+                ->plus(Decimal::sum($rows->pluck("{$step}_pieces")));
+            $rejected = Decimal::sum($rows->pluck("{$step}_rejected_pieces"));
+
+            return $passed->plus($rejected);
+        }
+
+        return self::getCompletedPiecesFromRows($rows, $step);
     }
 
     public static function getCompletedPieces(string $groupKey, string $step, ?int $excludeJobId = null): BigDecimal

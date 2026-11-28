@@ -1,18 +1,8 @@
 <x-app-layout>
     <x-slot name="header"><x-page-heading title="সুইং · আয়রন খাতা" subtitle="Sewing · Iron — স্টেশন বাছাই করে কাজের হিসাব লিখুন।"></x-page-heading></x-slot>
-    <div class="mb-3">
-        <div class="stage-tabs">
-            <a href="{{ route('cutting.body.index') }}" class="stage-tab">
-                <span class="stage-tab-num">১</span><span>কাটিং</span><span class="stage-tab-sub">Cutting</span>
-            </a>
-            <span class="stage-tab is-active">
-                <span class="stage-tab-num">২</span><span>সুইং · আয়রন</span><span class="stage-tab-sub">Sewing · Iron</span>
-            </span>
-        </div>
-    </div>
     <div x-data="{
         active: null,
-        workflow: @js(request('workflow', 'sando')),
+        workflow: @js($workflow ?? request('workflow', 'sando')),
         setWorkflow(w) {
             this.workflow = w;
             this.active = null;
@@ -22,20 +12,33 @@
             window.history.replaceState({}, '', url);
         }
     }" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="stage-tabs">
+            <a href="{{ ($workflow ?? 'sando') === 'underpants' ? route('cutting.cutting.index') : route('cutting.body.index') }}"
+               :href="workflow === 'underpants' ? '{{ route('cutting.cutting.index') }}' : '{{ route('cutting.body.index') }}'"
+               class="stage-tab">
+                <span class="stage-tab-num">১</span><span>কাটিং</span><span class="stage-tab-sub">Cutting</span>
+            </a>
+            <span class="stage-tab is-active">
+                <span class="stage-tab-num">২</span><span>সুইং · আয়রন</span><span class="stage-tab-sub">Sewing · Iron</span>
+            </span>
+        </div>
+        <div class="stage-tabs" role="group" aria-label="পণ্য মোড · Product mode">
+            <button type="button" class="stage-tab" :class="workflow === 'sando' ? 'is-active' : ''" @click="setWorkflow('sando')">
+                <span>স্যান্ডো (গেঞ্জি)</span><span class="stage-tab-sub">Sando (Undershirt)</span>
+            </button>
+            <button type="button" class="stage-tab" :class="workflow === 'underpants' ? 'is-active' : ''" @click="setWorkflow('underpants')">
+                <span>আন্ডারপ্যান্টস (বক্সার)</span><span class="stage-tab-sub">Underpants (Boxer / Underwear)</span>
+            </button>
+        </div>
+    </div>
     <section class="sewing-station-board">
         <div class="sewing-station-board-heading flex flex-wrap items-center justify-between gap-4">
             <div>
                 <div class="sewing-eyebrow">কাজের ধাপ · Production flow</div>
                 <h2>স্টেশন বাছাই করুন · Choose a sewing station</h2>
             </div>
-            <div class="flex items-center gap-2">
-                <button type="button" class="btn btn-xs" :class="workflow === 'sando' ? 'btn-primary' : 'btn-secondary'" @click="setWorkflow('sando')">
-                    স্যান্ডো · Sando
-                </button>
-                <button type="button" class="btn btn-xs" :class="workflow === 'underpants' ? 'btn-primary' : 'btn-secondary'" @click="setWorkflow('underpants')">
-                    আন্ডারপ্যান্টস · Underpants
-                </button>
-            </div>
+            <span class="cutting-flow-label hidden md:inline-flex" x-text="workflow === 'sando' ? 'স্যান্ডো · Sando (Undershirt)' : 'আন্ডারপ্যান্টস · Underpants (Boxer / Underwear)'"></span>
         </div>
         <div class="sewing-station-grid" x-show="workflow === 'sando'">
             @foreach($steps as $step)

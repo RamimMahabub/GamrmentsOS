@@ -35,8 +35,31 @@ class CuttingBatchController extends Controller
                 ->orWhereHas('lot', fn ($q) => $q->where('lot_number', 'like', '%'.$request->q.'%'))))
             ->get();
 
-        $summaries = $originRows->groupBy('batch_number')
-            ->map(fn (Collection $rows, string $batch): array => $this->summarize($batch, $rows))
+        $groupedOrigins = $originRows->groupBy('batch_number');
+        $batchNumbers = $groupedOrigins->keys()->all();
+
+        $preloadedNeckRows = $batchNumbers === [] ? collect() : CuttingJobRoll::with('job')
+            ->whereIn('batch_number', $batchNumbers)
+            ->where('cutting_type', 'neck')
+            ->get()
+            ->groupBy('batch_number');
+        $preloadedSewingRows = $batchNumbers === [] ? collect() : SewingJobRow::with('job')
+            ->whereIn('batch_number', $batchNumbers)
+            ->get()
+            ->groupBy('batch_number');
+        $preloadedPackingRows = $batchNumbers === [] ? collect() : PackingJobRow::with('job')
+            ->whereIn('batch_number', $batchNumbers)
+            ->get()
+            ->groupBy('batch_number');
+
+        $summaries = $groupedOrigins
+            ->map(fn (Collection $rows, string $batch): array => $this->summarize(
+                $batch,
+                $rows,
+                $preloadedNeckRows->get($batch, collect()),
+                $preloadedSewingRows->get($batch, collect()),
+                $preloadedPackingRows->get($batch, collect()),
+            ))
             ->when($request->product, fn (Collection $items) => $items->where('product', $request->product))
             ->sortByDesc(fn (array $summary): string => $summary['cutting_date']?->toDateString().'|'.$summary['batch'])
             ->take(300)
@@ -68,17 +91,25 @@ class CuttingBatchController extends Controller
 
     /**
      * @param  Collection<int, CuttingJobRoll>  $originRows
+     * @param  Collection<int, CuttingJobRoll>|null  $neckRows
+     * @param  Collection<int, SewingJobRow>|null  $sewingRows
+     * @param  Collection<int, PackingJobRow>|null  $packingRows
      * @return array<string, mixed>
      */
-    private function summarize(string $batch, Collection $originRows): array
-    {
+    private function summarize(
+        string $batch,
+        Collection $originRows,
+        ?Collection $neckRows = null,
+        ?Collection $sewingRows = null,
+        ?Collection $packingRows = null,
+    ): array {
         $first = $originRows->first();
         $isUnderpants = (bool) $first->lot?->isUnderpants();
         $cuttingDate = $originRows->map(fn (CuttingJobRoll $row) => $row->job?->cutting_date)->filter()->sort()->first();
         $cutPieces = Decimal::sum($originRows->map(fn (CuttingJobRoll $row): string => CuttingQuantity::pieces($row)));
 
         $neck = ['pieces' => 0, 'first' => null, 'last' => null];
-        foreach (CuttingJobRoll::with('job')->where('batch_number', $batch)->where('cutting_type', 'neck')->get() as $row) {
+        foreach (($neckRows ?? CuttingJobRoll::with('job')->where('batch_number', $batch)->where('cutting_type', 'neck')->get()) as $row) {
             $neck['pieces'] += (int) CuttingQuantity::pieces($row);
             if ($row->job?->cutting_date) {
                 $this->touch($neck, $row->job->cutting_date);
@@ -86,8 +117,8 @@ class CuttingBatchController extends Controller
         }
 
         $stages = [];
-        $sewingRows = SewingJobRow::with('job')->where('batch_number', $batch)->get();
-        foreach ($sewingRows as $row) {
+        $batchSewingRows = $sewingRows ?? SewingJobRow::with('job')->where('batch_number', $batch)->get();
+        foreach ($batchSewingRows as $row) {
             $step = $row->stage_data['step'] ?? $row->job->current_step;
             $stage = &$stages[$step];
             $stage ??= ['pieces' => 0, 'altered' => 0, 'rejected' => 0, 'first' => null, 'last' => null];
@@ -103,7 +134,7 @@ class CuttingBatchController extends Controller
         }
 
         $packing = ['pieces' => 0, 'rejected' => 0, 'first' => null, 'last' => null];
-        foreach (PackingJobRow::with('job')->where('batch_number', $batch)->get() as $row) {
+        foreach (($packingRows ?? PackingJobRow::with('job')->where('batch_number', $batch)->get()) as $row) {
             $packing['pieces'] += (int) $row->total_pieces;
             $packing['rejected'] += (int) $row->rejected_pieces;
             $this->touch($packing, $row->job->packing_date);

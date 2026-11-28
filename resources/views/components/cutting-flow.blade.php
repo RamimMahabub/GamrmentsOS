@@ -1,7 +1,7 @@
-@props(['type' => 'body', 'actionable' => null])
+@props(['type' => 'body', 'actionable' => null, 'product' => null])
 @php
     $isActionable = $actionable ?? request()->routeIs('cutting.*.index');
-    $productParam = request('product');
+    $productParam = $product ?? request('product');
     if ($type === 'cutting') {
         $workflow = 'underpants';
     } elseif ($type === 'body' || $type === 'neck') {
@@ -65,20 +65,10 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     @if($workflow === 'sando')
-                        <span class="cutting-flow-label hidden md:inline-flex">BODY CUTTING <b>→</b> NECK CUTTING</span>
+                        <span class="cutting-flow-label hidden md:inline-flex">স্যান্ডো · BODY CUTTING <b>→</b> NECK CUTTING</span>
                     @else
-                        <span class="cutting-flow-label hidden md:inline-flex">UNDERPANTS CUTTING</span>
+                        <span class="cutting-flow-label hidden md:inline-flex">আন্ডারপ্যান্টস · UNDERPANTS CUTTING</span>
                     @endif
-                    <div class="flex items-center gap-2 border-l border-line/60 pl-3">
-                        <a href="{{ route('cutting.body.index') }}"
-                           class="btn btn-xs {{ $workflow === 'sando' ? 'btn-primary shadow-xs' : 'btn-secondary' }}">
-                            Sando (Undershirt)
-                        </a>
-                        <a href="{{ route('cutting.cutting.index') }}"
-                           class="btn btn-xs {{ $workflow === 'underpants' ? 'btn-primary shadow-xs' : 'btn-secondary' }}">
-                            Underpants (Boxer / Underwear)
-                        </a>
-                    </div>
                 </div>
             </div>
 
@@ -158,14 +148,14 @@
                 </div>
             @endif
 
-            <div class="flex items-center gap-1.5 ml-auto">
+            <div class="stage-tabs ml-auto" role="group" aria-label="পণ্য মোড · Product mode">
                 <a href="{{ route('cutting.body.index') }}"
-                   class="btn btn-xs {{ $workflow === 'sando' ? 'btn-primary' : 'btn-secondary' }}">
-                    Sando
+                   class="stage-tab {{ $workflow === 'sando' ? 'is-active' : '' }}">
+                    <span>স্যান্ডো (গেঞ্জি)</span><span class="stage-tab-sub">Sando (Undershirt)</span>
                 </a>
                 <a href="{{ route('cutting.cutting.index') }}"
-                   class="btn btn-xs {{ $workflow === 'underpants' ? 'btn-primary' : 'btn-secondary' }}">
-                    Underpants
+                   class="stage-tab {{ $workflow === 'underpants' ? 'is-active' : '' }}">
+                    <span>আন্ডারপ্যান্টস (বক্সার)</span><span class="stage-tab-sub">Underpants (Boxer / Underwear)</span>
                 </a>
             </div>
         </div>
