@@ -11,7 +11,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 <a class="btn btn-secondary" href="{{ route('fabric.market-lot.create') }}">
                     <x-icon name="plus" class="h-4 w-4"/>
-                    মার্কেট কাপড় · Market Rolls
+                    নতুন মার্কেট কাপড় · Add Market Rolls
                 </a>
                 <a class="btn btn-primary" href="{{ route('cutting.body.create') }}">
                     <x-icon name="scissors" class="h-4 w-4"/>
@@ -48,6 +48,10 @@
                     <a href="{{ route('fabric.index', array_merge(request()->query(), ['status' => 'exhausted'])) }}"
                        class="pill text-xs {{ $status === 'exhausted' ? 'ring-1 ring-accent font-bold bg-raised' : 'hover:bg-raised' }}">শেষ · Cut</a>
                 </div>
+                <a class="stage-add-btn" href="{{ route('fabric.market-lot.create') }}">
+                    <span class="stage-add-btn-icon"><x-icon name="plus" class="h-3.5 w-3.5"/></span>
+                    <span>মার্কেট কাপড়</span><span class="stage-add-btn-sub">Add Market Rolls</span>
+                </a>
                 <form method="GET" action="{{ route('fabric.index') }}" class="flex items-center gap-1.5">
                     @if($status !== 'all')
                         <input type="hidden" name="status" value="{{ $status }}">

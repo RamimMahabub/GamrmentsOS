@@ -2717,4 +2717,45 @@
         background: rgba(213, 255, 39, 0.16);
         color: #d5ff27;
     }
+
+    .stage-add-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 16px;
+        border-radius: 11px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #ffffff;
+        background: #1f2025;
+        border: 1px solid #2e3038;
+        box-shadow: 0 2px 8px rgba(31, 32, 37, 0.18);
+        transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .stage-add-btn:hover {
+        background: #2b2d34;
+        box-shadow: 0 4px 12px rgba(31, 32, 37, 0.24);
+        transform: translateY(-0.5px);
+    }
+
+    .stage-add-btn-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 9999px;
+        background: #d5ff27;
+        color: #1c2100;
+        flex-shrink: 0;
+    }
+
+    .stage-add-btn-sub {
+        font-size: 12px;
+        font-weight: 500;
+        color: #c5c7d0;
+    }
 }

@@ -72,49 +72,28 @@
                 </div>
             </div>
 
-            @if($workflow === 'sando')
-                <!-- Sando Cutting Stations -->
-                <div class="cutting-station-grid">
-                    @foreach($sandoSteps as $step)
-                        <div class="cutting-station-card {{ $step['is_current'] ? 'active' : '' }}">
-                            <a href="{{ $step['index_url'] }}" class="flex items-center gap-2 flex-1 min-w-0" title="View {{ $step['label'] }}">
-                                <span class="cutting-station-number">{{ $step['number'] }}</span>
-                                <div class="min-w-0">
-                                    <strong class="block truncate text-xs">{{ $step['label'] }}</strong>
-                                    <span class="text-[10px] text-muted block truncate">{{ $step['description'] }}</span>
-                                </div>
-                            </a>
-                            <div class="cutting-station-btn flex items-center gap-1 shrink-0 ml-1.5">
-                                <a href="{{ $step['create_url'] }}" class="btn {{ $step['is_current'] ? 'btn-primary' : 'btn-secondary' }} btn-xs">
-                                    <x-icon name="plus" class="h-3 w-3"/>
-                                    Add
-                                </a>
+            @php
+                $activeSteps = $workflow === 'sando' ? $sandoSteps : $underpantsSteps;
+            @endphp
+            <div class="cutting-station-grid">
+                @foreach($activeSteps as $step)
+                    <div class="cutting-station-card {{ $step['is_current'] ? 'active' : '' }}">
+                        <a href="{{ $step['index_url'] }}" class="flex items-center gap-2 flex-1 min-w-0" title="View {{ $step['label'] }}">
+                            <span class="cutting-station-number">{{ $step['number'] }}</span>
+                            <div class="min-w-0">
+                                <strong class="block truncate text-xs">{{ $step['label'] }}</strong>
+                                <span class="text-[10px] text-muted block truncate">{{ $step['description'] }}</span>
                             </div>
-                        </div>
-                    @endforeach
-                </div>
-            @else
-                <!-- Underpants Cutting Stations -->
-                <div class="cutting-station-grid">
-                    @foreach($underpantsSteps as $step)
-                        <div class="cutting-station-card {{ $step['is_current'] ? 'active' : '' }}">
-                            <a href="{{ $step['index_url'] }}" class="flex items-center gap-2 flex-1 min-w-0" title="View {{ $step['label'] }}">
-                                <span class="cutting-station-number">{{ $step['number'] }}</span>
-                                <div class="min-w-0">
-                                    <strong class="block truncate text-xs">{{ $step['label'] }}</strong>
-                                    <span class="text-[10px] text-muted block truncate">{{ $step['description'] }}</span>
-                                </div>
+                        </a>
+                        <div class="cutting-station-btn flex items-center gap-1 shrink-0 ml-1.5">
+                            <a href="{{ $step['create_url'] }}" class="stage-add-btn">
+                                <span class="stage-add-btn-icon"><x-icon name="plus" class="h-3.5 w-3.5"/></span>
+                                <span>নতুন</span><span class="stage-add-btn-sub">Add</span>
                             </a>
-                            <div class="cutting-station-btn flex items-center gap-1 shrink-0 ml-1.5">
-                                <a href="{{ $step['create_url'] }}" class="btn {{ $step['is_current'] ? 'btn-primary' : 'btn-secondary' }} btn-xs">
-                                    <x-icon name="plus" class="h-3 w-3"/>
-                                    Add
-                                </a>
-                            </div>
                         </div>
-                    @endforeach
-                </div>
-            @endif
+                    </div>
+                @endforeach
+            </div>
         </section>
     @else
         <div class="cutting-flow mb-6 flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl border border-line bg-surface shadow-2xs" aria-label="Cutting workflow">

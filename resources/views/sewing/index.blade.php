@@ -1,5 +1,4 @@
 <x-app-layout>
-    <x-slot name="header"><x-page-heading title="সুইং · আয়রন খাতা" subtitle="Sewing · Iron — স্টেশন বাছাই করে কাজের হিসাব লিখুন।"></x-page-heading></x-slot>
     <div x-data="{
         active: null,
         workflow: @js($workflow ?? request('workflow', 'sando')),
@@ -12,6 +11,18 @@
             window.history.replaceState({}, '', url);
         }
     }" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div>
+            <h1 class="text-xl font-bold tracking-tight text-ink">সুইং · আয়রন খাতা</h1>
+            <p class="text-xs text-muted">Sewing · Iron — স্টেশন বাছাই করে কাজের হিসাব লিখুন।</p>
+        </div>
+        <a class="btn btn-primary"
+           href="{{ ($workflow ?? 'sando') === 'underpants' ? route('sewing-jobs.create', ['step' => $underpantsSteps[0]['key'] ?? 'ol_crotch', 'workflow' => 'underpants']) : route('sewing-jobs.create', ['step' => 'fold', 'workflow' => 'sando']) }}"
+           :href="workflow === 'underpants' ? '{{ route('sewing-jobs.create', ['step' => $underpantsSteps[0]['key'] ?? 'ol_crotch', 'workflow' => 'underpants']) }}' : '{{ route('sewing-jobs.create', ['step' => 'fold', 'workflow' => 'sando']) }}'">
+            <x-icon name="plus" class="h-4 w-4"/>
+            নতুন সুইং · Add Sewing
+        </a>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="stage-tabs">
             <a href="{{ ($workflow ?? 'sando') === 'underpants' ? route('cutting.cutting.index') : route('cutting.body.index') }}"

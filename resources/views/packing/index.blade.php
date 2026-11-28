@@ -8,8 +8,9 @@
                 <a class="btn btn-secondary btn-xs" href="{{ route('packing-materials.index') }}">
                     <x-icon name="package" class="h-3.5 w-3.5 mr-1 inline text-muted"/>Materials
                 </a>
-                <a class="btn btn-primary btn-xs" href="{{ route('packing-jobs.create') }}">
-                    + Record Packing
+                <a class="btn btn-primary" href="{{ route('packing-jobs.create') }}">
+                    <x-icon name="plus" class="h-4 w-4"/>
+                    নতুন প্যাকিং · Add Packing
                 </a>
             </div>
         </x-page-heading>

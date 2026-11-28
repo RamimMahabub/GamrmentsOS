@@ -64,23 +64,37 @@
                     </a>
                 </div>
 
-                <form method="GET" action="{{ route('yarns.index') }}" class="flex items-center gap-2">
-                    <input type="hidden" name="tab" :value="tab">
-                    <div class="relative">
-                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-muted">
-                            <x-icon name="search" class="h-3.5 w-3.5"/>
-                        </span>
-                        <input id="list-search"
-                               type="text"
-                               name="q"
-                               value="{{ request('q') }}"
-                               placeholder="খুঁজুন · Search..."
-                               class="w-48 sm:w-56 rounded-lg border border-line bg-surface py-1.5 pl-8 pr-3 text-sm focus:border-accent">
-                    </div>
-                    @if(request('q'))
-                        <a href="{{ route('yarns.index') }}" class="text-xs font-medium text-muted hover:text-ink">Clear</a>
-                    @endif
-                </form>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a x-show="tab === 'yarn'" href="{{ route('yarns.create') }}" class="stage-add-btn">
+                        <span class="stage-add-btn-icon"><x-icon name="plus" class="h-3.5 w-3.5"/></span>
+                        <span>নতুন সুতা</span><span class="stage-add-btn-sub">Add Yarn</span>
+                    </a>
+                    <a x-show="tab === 'knitting'" x-cloak href="{{ route('knitting-jobs.create') }}" class="stage-add-btn">
+                        <span class="stage-add-btn-icon"><x-icon name="plus" class="h-3.5 w-3.5"/></span>
+                        <span>নতুন নিটিং</span><span class="stage-add-btn-sub">Add Knitting</span>
+                    </a>
+                    <a x-show="tab === 'dyeing'" x-cloak href="{{ route('dyeing-jobs.create') }}" class="stage-add-btn">
+                        <span class="stage-add-btn-icon"><x-icon name="plus" class="h-3.5 w-3.5"/></span>
+                        <span>নতুন ডাইং</span><span class="stage-add-btn-sub">Add Dyeing</span>
+                    </a>
+                    <form method="GET" action="{{ route('yarns.index') }}" class="flex items-center gap-2">
+                        <input type="hidden" name="tab" :value="tab">
+                        <div class="relative">
+                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-muted">
+                                <x-icon name="search" class="h-3.5 w-3.5"/>
+                            </span>
+                            <input id="list-search"
+                                   type="text"
+                                   name="q"
+                                   value="{{ request('q') }}"
+                                   placeholder="খুঁজুন · Search..."
+                                   class="w-48 sm:w-56 rounded-lg border border-line bg-surface py-1.5 pl-8 pr-3 text-sm focus:border-accent">
+                        </div>
+                        @if(request('q'))
+                            <a href="{{ route('yarns.index') }}" class="text-xs font-medium text-muted hover:text-ink">Clear</a>
+                        @endif
+                    </form>
+                </div>
             </div>
 
             {{-- TAB 1: YARN (সুতা) --}}
