@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\CuttingJobRoll;
 use App\Models\FactoryExpense;
 use App\Models\Lot;
 use App\Models\PackingJobRow;
@@ -1038,9 +1037,8 @@ final class LotCostCalculator
     }
 
     /**
-     * Compute factory-wide active piece counts (Sando + Underpants at Cutting -> Packing)
+     * Compute factory-wide packed piece counts (Sando + Underpants packed in the month)
      * for a given YYYY-MM month, returning ['total_pieces' => int, 'by_lot' => array<int, int>].
-     * Only lots whose first cutting date (or first factory activity) is <= end of month are included.
      *
      * @return array{total_pieces: int, by_lot: array<int, int>}
      */
@@ -1049,83 +1047,21 @@ final class LotCostCalculator
         $start = Carbon::parse($periodMonth.'-01')->startOfMonth()->toDateString();
         $end = Carbon::parse($periodMonth.'-01')->endOfMonth()->toDateString();
 
-        /** @var array<int, array<string, array{cut: int, neck: int, sew: int, pack: int}>> $lotBatchPieces */
-        $lotBatchPieces = [];
-
-        $batchKeyFn = fn (int $lotId, ?string $color, int|string|null $dia, ?string $batch): string => $lotId.'|'.strtolower(trim((string) $color)).'|'.(int) $dia.'|'.strtolower(trim((string) $batch));
-
-        // 1. Cutting rows in month (body & cutting primary; neck secondary)
-        $cutRows = CuttingJobRoll::with('job:id,cutting_date,cutting_type')
-            ->whereIn('cutting_type', ['body', 'cutting', 'neck'])
-            ->whereHas('job', fn ($q) => $q->whereBetween('cutting_date', [$start, $end]))
-            ->get();
-
-        foreach ($cutRows as $row) {
-            $lotId = (int) $row->lot_id;
-            if ($lotId <= 0) {
-                continue;
-            }
-            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
-            $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
-            $pcs = (int) CuttingQuantity::pieces($row);
-            if ($row->cutting_type === 'neck') {
-                $lotBatchPieces[$lotId][$bKey]['neck'] += $pcs;
-            } else {
-                $lotBatchPieces[$lotId][$bKey]['cut'] += $pcs;
-            }
-        }
-
-        // 2. Sewing rows in month (max pieces across steps per batch so multi-step sewing doesn't double count)
-        $sewRows = SewingJobRow::with('job:id,sewing_date,current_step')
-            ->whereHas('job', fn ($q) => $q->whereBetween('sewing_date', [$start, $end]))
-            ->get();
-
-        /** @var array<int, array<string, array<string, int>>> $sewStepSums */
-        $sewStepSums = [];
-        foreach ($sewRows as $row) {
-            $lotId = (int) $row->lot_id;
-            if ($lotId <= 0) {
-                continue;
-            }
-            $step = (string) ($row->stage_data['step'] ?? $row->job?->current_step ?? 'fold');
-            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
-            $pcs = (int) self::extractSewingStepPieces($row, $step, $step.'_dozens', $step.'_pieces');
-            $sewStepSums[$lotId][$bKey][$step] = ($sewStepSums[$lotId][$bKey][$step] ?? 0) + $pcs;
-        }
-        foreach ($sewStepSums as $lotId => $batches) {
-            foreach ($batches as $bKey => $steps) {
-                $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
-                $lotBatchPieces[$lotId][$bKey]['sew'] = max($steps);
-            }
-        }
-
-        // 3. Packing rows in month
         $packRows = PackingJobRow::with('job:id,packing_date')
             ->whereHas('job', fn ($q) => $q->whereBetween('packing_date', [$start, $end]))
             ->get();
 
-        foreach ($packRows as $row) {
-            $lotId = (int) $row->lot_id;
-            if ($lotId <= 0) {
-                continue;
-            }
-            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
-            $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
-            $lotBatchPieces[$lotId][$bKey]['pack'] += (int) $row->total_pieces;
-        }
-
         $byLot = [];
         $totalPieces = 0;
 
-        foreach ($lotBatchPieces as $lotId => $batches) {
-            $lotSum = 0;
-            foreach ($batches as $counts) {
-                $lotSum += max($counts['cut'], $counts['neck'], $counts['sew'], $counts['pack']);
+        foreach ($packRows as $row) {
+            $lotId = (int) $row->lot_id;
+            $pcs = (int) $row->total_pieces;
+            if ($lotId <= 0 || $pcs <= 0) {
+                continue;
             }
-            if ($lotSum > 0) {
-                $byLot[$lotId] = $lotSum;
-                $totalPieces += $lotSum;
-            }
+            $byLot[$lotId] = ($byLot[$lotId] ?? 0) + $pcs;
+            $totalPieces += $pcs;
         }
 
         return [
@@ -1135,59 +1071,30 @@ final class LotCostCalculator
     }
 
     /**
-     * Allocate monthly shared expenses starting from when the lot first enters cutting.
-     * Across each active month M, total shared expense of M is divided by total factory active pieces
-     * (Sando + Underpants at Cutting -> Packed) and multiplied by this lot's active pieces in M.
+     * Allocate monthly shared expenses ONLY for the month(s) when products were packed.
+     * Across each packing month M, total shared expense of M is divided by total factory packed pieces
+     * in M and multiplied by this lot's packed pieces in M (preventing double-charging across cutting/sewing months).
      *
      * @return array{amount: string, gross_amount: string, period_month: string, details: array<int, mixed>}
      */
     private static function calculateAllocatedExpenses(Lot $lot, BigDecimal $cohortRatio): array
     {
-        // Expense starts ONLY when the lot first goes to cutting (fallback to sewing/packing only if cutting rows weren't logged)
-        $firstCuttingDate = $lot->cuttingRows
-            ->map(fn ($r) => $r->job?->cutting_date)
+        $packedMonths = $lot->packingRows
+            ->filter(fn ($r): bool => (int) $r->total_pieces > 0)
+            ->map(fn ($r) => $r->job?->packing_date?->format('Y-m'))
             ->filter()
-            ->sort()
-            ->first();
-
-        $firstSewingDate = $lot->sewingRows
-            ->map(fn ($r) => $r->job?->sewing_date)
-            ->filter()
-            ->sort()
-            ->first();
-
-        $firstPackingDate = $lot->packingRows
-            ->map(fn ($r) => $r->job?->packing_date)
-            ->filter()
-            ->sort()
-            ->first();
-
-        $firstFactoryDate = $firstCuttingDate ?? $firstSewingDate ?? $firstPackingDate;
-
-        if (! $firstFactoryDate) {
-            return ['amount' => '0.00', 'gross_amount' => '0.00', 'period_month' => '', 'details' => []];
-        }
-
-        $firstMonth = $firstFactoryDate->format('Y-m');
-
-        // Collect all months >= firstMonth in which this lot had cutting, sewing, or packing work
-        $activeMonths = collect()
-            ->merge($lot->cuttingRows->map(fn ($r) => $r->job?->cutting_date?->format('Y-m')))
-            ->merge($lot->sewingRows->map(fn ($r) => $r->job?->sewing_date?->format('Y-m')))
-            ->merge($lot->packingRows->map(fn ($r) => $r->job?->packing_date?->format('Y-m')))
-            ->filter(fn (?string $m): bool => $m !== null && $m >= $firstMonth)
             ->unique()
             ->sort()
             ->values();
 
-        if ($activeMonths->isEmpty()) {
+        if ($packedMonths->isEmpty()) {
             return ['amount' => '0.00', 'gross_amount' => '0.00', 'period_month' => '', 'details' => []];
         }
 
         $grossAllocatedSum = '0.00';
         $details = [];
 
-        foreach ($activeMonths as $month) {
+        foreach ($packedMonths as $month) {
             $sharedExpenses = FactoryExpense::where('period_month', $month)
                 ->where('allocation_method', 'pro_rata_finished_dozens')
                 ->whereNull('lot_id')
@@ -1223,13 +1130,12 @@ final class LotCostCalculator
             }
         }
 
-        $netAllocatedSum = Decimal::scale(Decimal::of($grossAllocatedSum)->multipliedBy($cohortRatio), 2);
-        $periodLabel = $activeMonths->count() === 1
-            ? (string) $activeMonths->first()
-            : $activeMonths->first().' → '.$activeMonths->last();
+        $periodLabel = $packedMonths->count() === 1
+            ? (string) $packedMonths->first()
+            : $packedMonths->first().' → '.$packedMonths->last();
 
         return [
-            'amount' => $netAllocatedSum,
+            'amount' => $grossAllocatedSum,
             'gross_amount' => $grossAllocatedSum,
             'period_month' => $periodLabel,
             'details' => $details,

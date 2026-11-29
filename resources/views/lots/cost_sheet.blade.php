@@ -418,7 +418,7 @@
                     <tr>
                         <td>
                             <strong class="text-ink">9. কারখানার খরচ · Factory Overhead &amp; Shared Expenses</strong>
-                            <span class="hint block text-[11px]">কাটিং শুরু হওয়ার মাস থেকে প্রতি পিস অনুপাতে হিসাব ({{ $ovh['period_month'] ?: 'এখনো কাটিং শুরু হয়নি' }})</span>
+                            <span class="hint block text-[11px]">প্যাকিংয়ের মাস অনুযায়ী প্রতি প্যাকড পিস অনুপাতে হিসাব ({{ $ovh['period_month'] ?: 'এখনো প্যাকিং হয়নি' }})</span>
                             @if(!empty($ovh['details']))
                                 <div class="mt-1 space-y-0.5 text-[11px] text-muted">
                                     @foreach($ovh['details'] as $od)

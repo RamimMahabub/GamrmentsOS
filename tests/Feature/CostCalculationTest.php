@@ -849,4 +849,51 @@ class CostCalculationTest extends TestCase
             ->assertSee('Packing Labor')
             ->assertSee('Carton / Carrying');
     }
+
+    public function test_shared_monthly_overhead_only_applies_to_packing_months_not_cutting_months(): void
+    {
+        Setting::putValue('thread_cost_per_dozen', '0');
+        Setting::putValue('carrying_cost_per_dozen', '0');
+        Setting::putValue('cutting_rates', ['body' => '0', 'cutting' => '0', 'neck' => '0', 'rib' => '0']);
+
+        $staff = Staff::create(['name' => 'Master F', 'phone' => '+8801700000014', 'role' => 'cutting_man', 'is_active' => true]);
+        $color = Color::create(['name' => 'White', 'name_key' => 'white']);
+
+        $lot = Lot::create(['lot_number' => 'LOT-CROSS-MONTH-01', 'lot_date' => '2026-10-25', 'product_type' => 'sando', 'current_stage' => 'packing']);
+        $roll = ReturnedRoll::create(['lot_id' => $lot->id, 'color_id' => $color->id, 'dia' => 34, 'number' => 'CM-1', 'number_key' => 'cm-1', 'weight' => '100', 'unit' => 'kg', 'weight_kg' => '100']);
+
+        // Cut in October 2026
+        $cutJob = CuttingJob::create(['cutting_type' => 'body', 'cutting_date' => '2026-10-29', 'staff_id' => $staff->id, 'rate_per_dozen' => '0']);
+        CuttingJobRoll::create([
+            'cutting_job_id' => $cutJob->id, 'roll_id' => $roll->id, 'cutting_type' => 'body', 'lot_id' => $lot->id,
+            'color' => 'White', 'dia' => 34, 'roll_weight_kg' => '100.000', 'dozens' => '72.000', 'pieces' => 864,
+            'cut_weight_kg' => '95.000', 'cutting_scrap_kg' => '5.000', 'remaining_fabric_kg' => '0.000',
+            'remaining_fabric' => '0', 'remaining_fabric_unit' => 'kg', 'waste_kg' => '5.000', 'weight_unit' => 'kg',
+        ]);
+
+        // Packed in November 2026
+        $packJob = PackingJob::create(['packing_date' => '2026-11-03', 'staff_id' => $staff->id]);
+        PackingJobRow::create([
+            'packing_job_id' => $packJob->id, 'lot_id' => $lot->id, 'group_key' => $lot->id.'|White|34|',
+            'color' => 'White', 'dia' => 34, 'dozens' => '71.000', 'packets' => 142, 'pieces' => 0, 'total_pieces' => 852,
+        ]);
+
+        // Both October and November have 20,000 factory rent
+        FactoryExpense::create([
+            'category' => 'rent', 'title' => 'October Rent', 'amount' => '20000.00',
+            'expense_date' => '2026-10-01', 'period_month' => '2026-10', 'allocation_method' => 'pro_rata_finished_dozens',
+        ]);
+        FactoryExpense::create([
+            'category' => 'rent', 'title' => 'November Rent', 'amount' => '20000.00',
+            'expense_date' => '2026-11-01', 'period_month' => '2026-11', 'allocation_method' => 'pro_rata_finished_dozens',
+        ]);
+
+        $cost = LotCostCalculator::forLot($lot);
+
+        // Must ONLY charge November rent (20,000), NOT October + November (40,000)
+        $this->assertEquals('20000.00', $cost['components']['overhead']['allocated']);
+        $this->assertEquals('2026-11', $cost['components']['overhead']['period_month']);
+        $this->assertCount(1, $cost['components']['overhead']['details']);
+        $this->assertSame('2026-11', $cost['components']['overhead']['details'][0]['month']);
+    }
 }
