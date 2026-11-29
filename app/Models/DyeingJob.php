@@ -15,6 +15,7 @@ class DyeingJob extends AuditedModel
             'return_date' => 'date',
             'rate_per_kg' => 'decimal:6',
             'enter_roll_weight' => 'boolean',
+            'additional_costs' => 'array',
         ];
     }
 

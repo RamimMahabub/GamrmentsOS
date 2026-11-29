@@ -715,4 +715,138 @@ class CostCalculationTest extends TestCase
         $this->assertEquals('10000.00', $mCost['components']['market_fabric']['cost']);
         $this->assertEquals('1000.00', $mCost['cost_per_dozen']);
     }
+
+    public function test_additional_costs_and_per_step_rates_across_all_production_stages(): void
+    {
+        Setting::putValue('thread_cost_per_dozen', '0');
+        Setting::putValue('carrying_cost_per_dozen', '0');
+        Setting::putValue('cutting_rates', ['body' => '0', 'cutting' => '0', 'neck' => '0', 'rib' => '0']);
+        Setting::putValue('sewing_rates', [
+            'fold' => '0', 'lock' => '0', 'down' => '0', 'neck_join' => '0',
+            'neck_finishing' => '0', 'qc_phase_1' => '0', 'iron' => '0', 'qc_phase_2' => '0',
+        ]);
+
+        // 1. Create Yarn via HTTP with carrying + labour + broker additional costs (200 kg purchased, 2,000 additional => 10/kg extra)
+        $response = $this->post(route('yarns.store'), [
+            'movement_date' => '2026-11-01',
+            'name' => 'Combed 30s',
+            'yarn_type' => 'Cotton',
+            'country_of_origin' => 'India',
+            'price_per_kg' => '300.000000',
+            'price_unit' => 'kg',
+            'initial_kg' => '200.000',
+            'additional_costs' => [
+                ['label' => 'Carrying Cost', 'amount' => '1000.00'],
+                ['label' => 'Labour Cost', 'amount' => '400.00'],
+                ['label' => 'Broker Cost', 'amount' => '600.00'],
+            ],
+        ]);
+        $response->assertRedirect();
+
+        $yarn = Yarn::where('name', 'Combed 30s')->firstOrFail();
+        $this->assertCount(3, $yarn->additional_costs);
+
+        $knitCo = Company::create(['name' => 'KnitCo2', 'name_key' => 'knitco2', 'address' => 'Dhaka', 'is_knitting' => true, 'is_active' => true, 'default_knitting_rate_per_kg' => '25.00']);
+        $dyeCo = Company::create(['name' => 'DyeCo2', 'name_key' => 'dyeco2', 'address' => 'Dhaka', 'is_dyeing' => true, 'is_active' => true, 'default_dyeing_rate_per_kg' => '50.00']);
+        $staff = Staff::create(['name' => 'Master E', 'phone' => '+8801700000013', 'role' => 'cutting_man', 'is_active' => true]);
+        $color = Color::create(['name' => 'Blue', 'name_key' => 'blue']);
+
+        $lot = Lot::create(['lot_number' => 'LOT-ADD-001', 'lot_date' => '2026-11-01', 'product_type' => 'sando', 'current_stage' => 'packing']);
+
+        // 2. Knitting uses 100 kg (50% of yarn => 1,000.00 prorated yarn additional cost) + 500 knitting additional cost
+        $kJob = KnittingJob::create([
+            'lot_id' => $lot->id, 'company_id' => $knitCo->id, 'entry_date' => '2026-11-01',
+            'input_unit' => 'kg', 'rate_per_kg' => '25.00',
+            'additional_costs' => [
+                ['label' => 'Carrying Cost', 'amount' => '300.00'],
+                ['label' => 'Labour Cost', 'amount' => '200.00'],
+            ],
+        ]);
+        $kDia = KnittingDiaRow::create(['knitting_job_id' => $kJob->id, 'dia' => 34, 'input_kg' => '100.000', 'waste_percent' => '0', 'output_fabric_kg' => '100.000', 'sort_order' => 1]);
+        KnittingDiaRowYarn::create(['dia_row_id' => $kDia->id, 'yarn_id' => $yarn->id, 'quantity_kg' => '100.000']);
+
+        // 3. Dyeing: 100 kg @ 50 = 5,000 + 400 dyeing additional cost
+        $dJob = DyeingJob::create([
+            'lot_id' => $lot->id, 'company_id' => $dyeCo->id, 'entry_date' => '2026-11-02', 'rate_per_kg' => '50.00',
+            'additional_costs' => [
+                ['label' => 'Carrying Cost', 'amount' => '250.00'],
+                ['label' => 'Labour Cost', 'amount' => '150.00'],
+            ],
+        ]);
+        $dBlock = DyeingColorBlock::create(['dyeing_job_id' => $dJob->id, 'color_id' => $color->id, 'sort_order' => 1]);
+        $dRow = DyeingRow::create(['color_block_id' => $dBlock->id, 'dia' => 34, 'given_fabric_kg' => '100.000', 'returned_fabric_kg' => '100.000']);
+        $roll = ReturnedRoll::create(['dyeing_job_id' => $dJob->id, 'dyeing_row_id' => $dRow->id, 'number' => 'AR-1', 'number_key' => 'ar-1', 'weight' => '100.000', 'unit' => 'kg', 'weight_kg' => '100.000']);
+
+        // 4. Cutting: 50 doz with step rate 20/doz entered directly on the job (= 1,000) + 300 additional cost
+        $cutJob = CuttingJob::create([
+            'cutting_type' => 'body', 'cutting_date' => '2026-11-05', 'staff_id' => $staff->id,
+            'rate_per_dozen' => '20.00',
+            'additional_costs' => [['label' => 'Carrying Cost', 'amount' => '300.00']],
+        ]);
+        $cutRoll = CuttingJobRoll::create([
+            'cutting_job_id' => $cutJob->id, 'roll_id' => $roll->id, 'cutting_type' => 'body', 'lot_id' => $lot->id,
+            'color' => 'Blue', 'dia' => 34, 'roll_weight_kg' => '100.000', 'dozens' => '50.000', 'pieces' => 600,
+            'cut_weight_kg' => '95.000', 'cutting_scrap_kg' => '5.000', 'remaining_fabric_kg' => '0.000',
+            'remaining_fabric' => '0', 'remaining_fabric_unit' => 'kg', 'waste_kg' => '5.000', 'weight_unit' => 'kg',
+        ]);
+
+        // 5. Sewing & Iron: Fold job (12/doz = 600 + 100 add) and Iron job (8/doz = 400 + 150 add)
+        $foldJob = SewingJob::create([
+            'sewing_date' => '2026-11-07', 'staff_id' => $staff->id, 'current_step' => 'fold',
+            'rate_per_dozen' => '12.00',
+            'additional_costs' => [['label' => 'Labour Cost', 'amount' => '100.00']],
+        ]);
+        SewingJobRow::create([
+            'sewing_job_id' => $foldJob->id, 'source_body_row_id' => $cutRoll->id, 'lot_id' => $lot->id,
+            'group_key' => $lot->id.':Blue:34', 'color' => 'Blue', 'dia' => 34, 'fold_dozens' => '50.000',
+        ]);
+
+        $ironJob = SewingJob::create([
+            'sewing_date' => '2026-11-08', 'staff_id' => $staff->id, 'current_step' => 'iron',
+            'rate_per_dozen' => '8.00',
+            'additional_costs' => [['label' => 'Steam / Helper', 'amount' => '150.00']],
+        ]);
+        SewingJobRow::create([
+            'sewing_job_id' => $ironJob->id, 'source_body_row_id' => $cutRoll->id, 'lot_id' => $lot->id,
+            'group_key' => $lot->id.':Blue:34', 'color' => 'Blue', 'dia' => 34, 'iron_dozens' => '50.000',
+        ]);
+
+        // 6. Packing: 50 doz with packing labor rate 10/doz (= 500) + 200 additional cost
+        $packJob = PackingJob::create([
+            'packing_date' => '2026-11-10', 'staff_id' => $staff->id,
+            'rate_per_dozen' => '10.00',
+            'additional_costs' => [['label' => 'Carton / Carrying', 'amount' => '200.00']],
+        ]);
+        PackingJobRow::create([
+            'packing_job_id' => $packJob->id, 'lot_id' => $lot->id, 'group_key' => $lot->id.':Blue:34',
+            'color' => 'Blue', 'dia' => 34, 'dozens' => '50.000', 'packets' => 100, 'pieces' => 0, 'total_pieces' => 600,
+        ]);
+
+        $cost = LotCostCalculator::forLot($lot);
+
+        // Yarn: 30,000 + 1,000 (50% of 2,000) = 31,000.00
+        $this->assertEquals('31000.00', $cost['components']['yarn']['cost']);
+        // Knitting: 2,500 + 500 = 3,000.00
+        $this->assertEquals('3000.00', $cost['components']['knitting']['cost']);
+        // Dyeing: 5,000 + 400 = 5,400.00
+        $this->assertEquals('5400.00', $cost['components']['dyeing']['cost']);
+        // Cutting: 1,000 + 300 = 1,300.00
+        $this->assertEquals('1300.00', $cost['components']['cutting']['cost']);
+        // Sewing: (600 + 400) + (100 + 150) = 1,250.00
+        $this->assertEquals('1250.00', $cost['components']['sewing']['cost']);
+        // Packing: 0 materials + 500 labor + 200 additional = 700.00
+        $this->assertEquals('500.00', $cost['components']['packing']['labor_cost']);
+        $this->assertEquals('200.00', $cost['components']['packing']['additional_cost']);
+        $this->assertEquals('700.00', $cost['components']['packing']['cost']);
+        // Total: 31,000 + 3,000 + 5,400 + 1,300 + 1,250 + 700 = 42,650.00 => 853.00/doz
+        $this->assertEquals('42650.00', $cost['total_cost']);
+        $this->assertEquals('853.00', $cost['cost_per_dozen']);
+
+        // Cost sheet renders additional cost items cleanly
+        $this->get(route('lots.cost-sheet', $lot))
+            ->assertOk()
+            ->assertSee('Broker Cost')
+            ->assertSee('Packing Labor')
+            ->assertSee('Carton / Carrying');
+    }
 }

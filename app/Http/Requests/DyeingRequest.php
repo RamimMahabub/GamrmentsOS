@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\DecimalInput;
+use App\Support\AdditionalCosts;
 
 class DyeingRequest extends ManufacturingRequest
 {
@@ -62,6 +63,7 @@ class DyeingRequest extends ManufacturingRequest
             'blocks.*.rows.*.rolls.*.number' => ['required', 'string', 'max:100'],
             'blocks.*.rows.*.rolls.*.weight' => ['required', new DecimalInput(positive: true)],
             'blocks.*.rows.*.rolls.*.unit' => ['required', 'in:kg,lb'],
+            ...AdditionalCosts::validationRules(),
         ];
     }
 }

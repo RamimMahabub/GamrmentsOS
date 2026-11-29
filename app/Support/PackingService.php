@@ -144,9 +144,12 @@ class PackingService
                 }
             }
 
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
             $job->fill([
                 'packing_date' => $data['packing_date'],
                 'staff_id' => $data['staff_id'],
+                'rate_per_dozen' => $data['rate_per_dozen'] ?? null,
+                'additional_costs' => $additionalCosts !== [] ? $additionalCosts : null,
                 'notes' => $data['notes'] ?? null,
             ])->save();
 

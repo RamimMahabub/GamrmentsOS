@@ -36,25 +36,41 @@
             </div>
         @endif
 
-        <!-- Meta Header: Date, Staff, Notes -->
-        <section class="panel grid gap-5 p-6 sm:grid-cols-3">
-            <label class="field">
-                <span>তারিখ · Date</span>
-                <input type="date" required name="packing_date" value="{{ old('packing_date', $job->packing_date?->toDateString() ?? now()->toDateString()) }}">
-            </label>
-            <label class="field">
-                <span>অপারেটর · Operator / Staff</span>
-                <select required name="staff_id">
-                    <option value="">স্টাফ বাছাই করুন · Choose staff</option>
-                    @foreach($staffs as $staff)
-                        <option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label class="field">
-                <span>নোট · Notes</span>
-                <textarea name="notes" placeholder="ঐচ্ছিক নোট লিখুন · Optional notes...">{{ old('notes', $job->notes) }}</textarea>
-            </label>
+        <!-- Meta Header: Date, Staff, Rate, Notes & Additional Costs -->
+        @php
+            $packingCurrency = \App\Models\Setting::getValue('currency_label', '৳');
+        @endphp
+        <section class="panel p-6 space-y-4">
+            <div class="grid gap-5 sm:grid-cols-4">
+                <label class="field">
+                    <span>তারিখ · Date</span>
+                    <input type="date" required name="packing_date" value="{{ old('packing_date', $job->packing_date?->toDateString() ?? now()->toDateString()) }}">
+                </label>
+                <label class="field">
+                    <span>অপারেটর · Operator / Staff</span>
+                    <select required name="staff_id">
+                        <option value="">স্টাফ বাছাই করুন · Choose staff</option>
+                        @foreach($staffs as $staff)
+                            <option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="field">
+                    <span>প্যাকিং রেট / ডজন ({{ $packingCurrency }}) · Packing Rate / Doz</span>
+                    <input type="number" step="0.01" min="0" name="rate_per_dozen" value="{{ old('rate_per_dozen', $job->rate_per_dozen !== null ? number_format((float) $job->rate_per_dozen, 2, '.', '') : '') }}" placeholder="0.00 (ঐচ্ছিক · Optional)">
+                </label>
+                <label class="field">
+                    <span>নোট · Notes</span>
+                    <textarea name="notes" placeholder="ঐচ্ছিক নোট লিখুন · Optional notes...">{{ old('notes', $job->notes) }}</textarea>
+                </label>
+            </div>
+            <x-additional-costs-input
+                :items="$job->additional_costs ?? []"
+                :presets="['Carrying Cost', 'Labour Cost', 'Carton / Tape']"
+                title="প্যাকিং অতিরিক্ত খরচ · Packing Additional Costs (Optional)"
+                subtitle="প্যাকিংয়ের গাড়ি ভাড়া, লেবার বা অন্যান্য খরচ যোগ করুন · Add carrying, labour, or other packing costs."
+                :currency="$packingCurrency"
+            />
         </section>
 
         <!-- Lot Packaging Material Configuration (Collapsible to keep screen clean) -->

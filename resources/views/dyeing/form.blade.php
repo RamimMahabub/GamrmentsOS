@@ -82,6 +82,15 @@
     <label class="field">ফেরত তারিখ · Return date (optional)<input type="date" name="return_date" value="{{ old('return_date',$job->return_date?->format('Y-m-d')) }}"></label>
     <label class="field">নোট · Notes (optional)<input type="text" name="notes" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
 </div>
+<div class="border-t border-line p-5">
+    <x-additional-costs-input
+        :items="$job->additional_costs ?? []"
+        :presets="['Carrying Cost', 'Labour Cost']"
+        title="ডাইং অতিরিক্ত খরচ · Dyeing Additional Costs (Optional)"
+        subtitle="ডাইংয়ের গাড়ি ভাড়া, লেবার বা অন্যান্য খরচ যোগ করুন · Add carrying, labour, or other dyeing costs."
+        :currency="$currency ?? null"
+    />
+</div>
 <div x-show="excessReturn()" class="mx-5 mb-5 rounded-lg border border-warning-line bg-warning-soft p-4"><label class="flex items-start gap-3"><input type="checkbox" name="confirm_excess_return" value="1" @checked(old('confirm_excess_return'))><span>ফেরত বেশি হয়েছে — নিশ্চিত করুন · Returned exceeds given — confirm.</span></label></div>
 </section>
 <p x-show="overAllocated()" class="rounded-lg bg-danger-soft p-4 text-sm text-danger" role="alert">মজুদের চেয়ে বেশি কাপড় দেওয়া হয়েছে · Allocation exceeds available fabric for a DIA.</p>

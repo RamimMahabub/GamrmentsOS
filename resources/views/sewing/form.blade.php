@@ -4,10 +4,32 @@
         @csrf @if($job->exists) @method('PUT') @endif
         <input type="hidden" name="current_step" value="{{ $step }}">
         <input type="hidden" name="workflow" value="{{ $workflow }}">
-        <section class="panel grid gap-5 p-6 sm:grid-cols-3">
-            <label class="field">Date<input type="date" required name="sewing_date" value="{{ old('sewing_date', $job->sewing_date?->toDateString() ?? now()->toDateString()) }}"></label>
-            <label class="field">Operator<select required name="staff_id"><option value="">Choose active staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>@endforeach</select></label>
-            <label class="field">Notes<textarea name="notes">{{ old('notes', $job->notes) }}</textarea></label>
+        @php
+            $sewingRatesSetting = \App\Models\Setting::getValue('sewing_rates', []);
+            $defaultStepRate = (string) ($sewingRatesSetting[$step] ?? '0');
+            if ((float) $defaultStepRate <= 0 && ($workflow ?? 'sando') === 'underpants') {
+                $subStepMeta = collect(\App\Support\UnderpantsSewingConfig::allSubSteps())->firstWhere('key', $step);
+                $defaultStepRate = (string) ($subStepMeta['rate'] ?? '0');
+            }
+            $costCurrency = \App\Models\Setting::getValue('currency_label', '৳');
+        @endphp
+        <section class="panel p-6 space-y-4">
+            <div class="grid gap-5 sm:grid-cols-4">
+                <label class="field">Date<input type="date" required name="sewing_date" value="{{ old('sewing_date', $job->sewing_date?->toDateString() ?? now()->toDateString()) }}"></label>
+                <label class="field">Operator<select required name="staff_id"><option value="">Choose active staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>@endforeach</select></label>
+                <label class="field">
+                    <span>Step Rate / Dozen ({{ $costCurrency }})</span>
+                    <input type="number" step="0.01" min="0" name="rate_per_dozen" value="{{ old('rate_per_dozen', $job->rate_per_dozen !== null ? number_format((float) $job->rate_per_dozen, 2, '.', '') : '') }}" placeholder="Default: {{ $costCurrency }}{{ number_format((float) $defaultStepRate, 2) }}">
+                </label>
+                <label class="field">Notes<textarea name="notes">{{ old('notes', $job->notes) }}</textarea></label>
+            </div>
+            <x-additional-costs-input
+                :items="$job->additional_costs ?? []"
+                :presets="['Carrying Cost', 'Labour Cost', 'Thread / Trim']"
+                title="অতিরিক্ত খরচ · {{ strtoupper(str_replace('_', ' ', $step)) }} Additional Costs (Optional)"
+                subtitle="এই ধাপের গাড়ি ভাড়া, লেবার বা অন্যান্য খরচ যোগ করুন · Add carrying, labour, or other costs for this step."
+                :currency="$costCurrency"
+            />
         </section>
         <section class="panel sewing-stage-panel">
             <div class="sewing-stage-header">

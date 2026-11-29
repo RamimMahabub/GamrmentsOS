@@ -187,7 +187,15 @@ final class CuttingService
                 $this->protectBodyBatches($job, $computed, $data['cutting_date']);
             }
             $job ??= new CuttingJob;
-            $job->fill(['cutting_type' => $type, 'cutting_date' => $data['cutting_date'], 'staff_id' => $staff->id, 'rate_per_dozen' => $data['rate_per_dozen'] ?? null, 'notes' => $data['notes'] ?? null]);
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
+            $job->fill([
+                'cutting_type' => $type,
+                'cutting_date' => $data['cutting_date'],
+                'staff_id' => $staff->id,
+                'rate_per_dozen' => $data['rate_per_dozen'] ?? null,
+                'additional_costs' => $additionalCosts !== [] ? $additionalCosts : null,
+                'notes' => $data['notes'] ?? null,
+            ]);
             if ($isNeck) {
                 // Neck cutting inherits its batch number from the body cutting batch(es), never from the neck cutting date.
                 $bodyBatches = collect($computed)

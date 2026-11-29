@@ -98,6 +98,16 @@
         </div>
         @endunless
 
+        <div class="p-6">
+            <x-additional-costs-input
+                :items="$yarn->additional_costs ?? []"
+                :presets="['Carrying Cost', 'Labour Cost', 'Broker Cost']"
+                title="সুতার অতিরিক্ত খরচ · Yarn Additional Costs (Optional)"
+                subtitle="গাড়ি ভাড়া, লেবার, ব্রোকার বা অন্যান্য খরচ যোগ করুন · Carrying, labour, broker, or other yarn purchase costs."
+                :currency="$currency"
+            />
+        </div>
+
         <div class="flex justify-end gap-3 px-6 py-4">
             <a class="btn btn-secondary" href="{{ route('yarns.index') }}">Cancel · বাতিল</a>
             <button class="btn btn-primary">{{ $yarn->exists ? 'Save · সংরক্ষণ করুন' : 'Create yarn · সংরক্ষণ করুন' }}</button>

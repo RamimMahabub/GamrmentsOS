@@ -11,6 +11,7 @@ use App\Models\Lot;
 use App\Models\LotSequence;
 use App\Modules\Companies\CompanyService;
 use App\Modules\Yarn\UnitConverter;
+use App\Support\AdditionalCosts;
 use App\Support\Decimal as D;
 use App\Support\ReturnedRolls;
 use App\Support\WasteCalculator;
@@ -213,7 +214,17 @@ final class DyeingService
                 }
             }
 
-            $job->fill(['lot_id' => $lot->id, 'company_id' => $data['company_id'], 'entry_date' => $data['entry_date'], 'return_date' => $data['return_date'] ?? null, 'rate_per_kg' => $data['rate_per_kg'] ?? null, 'enter_roll_weight' => $enterRollWeight, 'notes' => $data['notes'] ?? null]);
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
+            $job->fill([
+                'lot_id' => $lot->id,
+                'company_id' => $data['company_id'],
+                'entry_date' => $data['entry_date'],
+                'return_date' => $data['return_date'] ?? null,
+                'rate_per_kg' => $data['rate_per_kg'] ?? null,
+                'additional_costs' => $additionalCosts !== [] ? $additionalCosts : null,
+                'enter_roll_weight' => $enterRollWeight,
+                'notes' => $data['notes'] ?? null,
+            ]);
             $job->save();
 
             if ($lot->isMergedDyeing() && ! empty($resolvedSourceLotIds)) {

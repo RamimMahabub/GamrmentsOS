@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\DecimalInput;
+use App\Support\AdditionalCosts;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,9 +16,10 @@ class PackingJobRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        return array_merge([
             'packing_date' => ['required', 'date_format:Y-m-d'],
             'staff_id' => ['required', 'integer', Rule::exists('staffs', 'id')->where('is_active', true)],
+            'rate_per_dozen' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:10000'],
             'rows' => ['required', 'array', 'min:1', 'max:500'],
             'rows.*' => ['required', 'array'],
@@ -29,6 +31,6 @@ class PackingJobRequest extends FormRequest
             'lot_materials' => ['nullable', 'array'],
             'lot_materials.*' => ['nullable', 'array'],
             'lot_materials.*.*' => ['integer', Rule::exists('packing_materials', 'id')],
-        ];
+        ], AdditionalCosts::validationRules());
     }
 }

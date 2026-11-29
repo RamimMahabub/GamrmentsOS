@@ -95,6 +95,15 @@
     <label class="field">ডেলিভারি তারিখ · Delivery date (optional)<input name="delivery_date" type="date" value="{{ old('delivery_date',$job->delivery_date?->format('Y-m-d')) }}" :min="date"></label>
     <label class="field">নোট · Notes (optional)<input name="notes" type="text" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
 </div>
+<div class="border-t border-line p-5">
+    <x-additional-costs-input
+        :items="$job->additional_costs ?? []"
+        :presets="['Carrying Cost', 'Labour Cost']"
+        title="নিটিং অতিরিক্ত খরচ · Knitting Additional Costs (Optional)"
+        subtitle="নিটিংয়ের গাড়ি ভাড়া, লেবার বা অন্যান্য খরচ যোগ করুন · Add carrying, labour, or other knitting costs."
+        :currency="$currency ?? null"
+    />
+</div>
 </section>
 <div class="flex justify-end gap-3"><a class="btn btn-secondary" href="{{ route('knitting-jobs.index') }}">Cancel</a><button class="btn btn-primary" :disabled="!selected.length || overStockYarns().length > 0">{{ $job->exists ? 'Save shipment changes' : 'Assign shipment' }}</button></div>
 </form></x-app-layout>
