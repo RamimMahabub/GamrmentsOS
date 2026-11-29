@@ -2,17 +2,26 @@
 
 namespace App\Support;
 
+use App\Models\CuttingJobRoll;
 use App\Models\FactoryExpense;
 use App\Models\Lot;
 use App\Models\PackingJobRow;
 use App\Models\PackingMaterial;
 use App\Models\Setting;
+use App\Models\SewingJobRow;
+use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Carbon\Carbon;
 
 final class LotCostCalculator
 {
     /**
-     * Compute full cost sheet and metrics for a given lot.
+     * Compute full cost sheet and metrics for a given lot, accounting for:
+     * - Remaining uncut knitted, dyed, or market-roll fabric on partial shipments
+     * - Active un-rejected sewing WIP pieces on partial shipments
+     * - Multi-month shared factory expenses starting only from first cutting date,
+     *   divided per piece across all Sando + Underpants pieces at cutting-to-packed in each month
+     * - Lot-specific expenses added 100% directly to the lot
      *
      * @return array<string, mixed>
      */
@@ -30,12 +39,13 @@ final class LotCostCalculator
             'cuttingRows.roll.dyeingRow.colorBlock.color',
             'sewingRows.job',
             'packingRows.job',
+            'packingMaterials',
             'expenses',
         ]);
 
         $missingRates = [];
 
-        // 1. Finished Units (QC Phase 2 passed / packed)
+        // 1. Finished Units (Packed good pieces if packing occurred, else QC Phase 2 passed pieces)
         $packingRows = $lot->packingRows;
         $sewingRows = $lot->sewingRows;
 
@@ -44,37 +54,123 @@ final class LotCostCalculator
             $sewingRows->map(fn ($r): string => (string) Decimal::of($r->qc_phase_2_dozens)->multipliedBy(12)->plus($r->qc_phase_2_pieces))
         );
 
-        // Good finished pieces priority: Packing count if packing occurred, else QC Phase 2
         $finishedPieces = $packedPieces > 0 ? $packedPieces : $qc2Pieces;
         $finishedDozens = $finishedPieces > 0 ? CuttingQuantity::dozens((string) $finishedPieces) : '0';
 
-        // 2. Raw Material: Fabric / Yarn Cost
-        $yarnCost = '0';
+        // Primary cut pieces & rejected pieces for partial-shipment WIP mass balance
+        $primaryCutTypes = $lot->isUnderpants() ? ['cutting'] : ['body'];
+        $primaryCutRows = $lot->cuttingRows->whereIn('cutting_type', $primaryCutTypes);
+        $cutPiecesTotal = (int) (string) Decimal::sum(
+            $primaryCutRows->map(fn ($r): string => CuttingQuantity::pieces($r))
+        );
+
+        $rejectedPiecesTotal = (int) $sewingRows->sum('qc_phase_1_rejected_pieces')
+            + (int) $sewingRows->sum('qc_phase_2_rejected_pieces')
+            + (int) $sewingRows->filter(fn ($r): bool => ! in_array($r->job?->current_step, ['qc_phase_1', 'qc_phase_2'], true))->sum('rejected_pieces')
+            + (int) $packingRows->sum('rejected_pieces');
+
+        $accountedPieces = $cutPiecesTotal > 0
+            ? min($cutPiecesTotal, $finishedPieces + $rejectedPiecesTotal)
+            : $finishedPieces;
+
+        $wipPieces = (! $lot->is_dispatched && $finishedPieces > 0 && $cutPiecesTotal > $accountedPieces)
+            ? ($cutPiecesTotal - $accountedPieces)
+            : 0;
+
+        // Cohort ratio: fraction of cut pieces that belong to the completed (+ rejected) shipment vs still in active WIP
+        $cohortRatio = ($finishedPieces > 0 && $cutPiecesTotal > 0 && ! $lot->is_dispatched)
+            ? Decimal::of($accountedPieces)->dividedBy($cutPiecesTotal, 8, RoundingMode::HalfUp)
+            : Decimal::of('1');
+
+        // 2. Raw Material: Yarn or Market Rolls (Gross & Consumed)
+        $yarnGrossCost = '0';
         $yarnDetails = [];
-        $marketFabricCost = '0';
+        $marketFabricGrossCost = '0';
+        $marketFabricConsumedCost = '0';
         $marketFabricDetails = [];
+        $remainingFabricDetails = [];
+        $remainingFabricValue = '0';
         $knittingJob = $lot->knittingJob;
+
+        $fabricConsumedCutRows = $lot->cuttingRows->whereIn('cutting_type', ['body', 'cutting', 'rib']);
 
         if ($lot->fabric_source === 'market_purchase') {
             $rolls = $lot->returnedRolls()->with('color')->get();
+            $cutRowsByRoll = $fabricConsumedCutRows->groupBy('roll_id');
+            $totalMarketKg = '0';
+
             foreach ($rolls as $roll) {
-                $qty = $roll->weight_kg ?? '0';
+                $qty = (string) ($roll->weight_kg ?? '0');
+                $totalMarketKg = (string) Decimal::of($totalMarketKg)->plus($qty);
                 $price = $roll->purchase_price_per_kg;
+
                 if (! $price || Decimal::of($price)->isZero()) {
                     $missingRates[] = 'Purchase price per kg for Roll '.$roll->number;
-                    $lineCost = '0';
+                    $grossLineCost = '0';
+                    $consumedLineCost = '0';
+                    $remLineKg = $qty;
                 } else {
-                    $lineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
+                    $grossLineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
+                    if ($fabricConsumedCutRows->isNotEmpty()) {
+                        $rollCuts = $cutRowsByRoll->get($roll->id, collect());
+                        $usedKg = Decimal::of(Decimal::sum($rollCuts->pluck('roll_weight_kg')))
+                            ->minus(Decimal::sum($rollCuts->pluck('remaining_fabric_kg')));
+                        if ($usedKg->isNegative()) {
+                            $usedKg = Decimal::of('0');
+                        }
+                        if ($usedKg->isGreaterThan($qty)) {
+                            $usedKg = Decimal::of($qty);
+                        }
+                        $remDecimal = Decimal::of($qty)->minus($usedKg);
+                        $remLineKg = Decimal::scale($remDecimal);
+                        $consumedLineCost = Decimal::scale($usedKg->multipliedBy($price), 2);
+                    } else {
+                        $remLineKg = $finishedPieces > 0 ? '0' : $qty;
+                        $consumedLineCost = $grossLineCost;
+                    }
                 }
-                $marketFabricCost = Decimal::scale(Decimal::of($marketFabricCost)->plus($lineCost), 2);
+
+                $marketFabricGrossCost = Decimal::scale(Decimal::of($marketFabricGrossCost)->plus($grossLineCost), 2);
+                $marketFabricConsumedCost = Decimal::scale(Decimal::of($marketFabricConsumedCost)->plus($consumedLineCost), 2);
+
                 $marketFabricDetails[] = [
                     'roll_number' => $roll->number,
                     'color' => $roll->color?->name ?? 'Unknown',
                     'dia' => $roll->dia,
                     'weight_kg' => $qty,
+                    'remaining_kg' => $remLineKg,
                     'price_per_kg' => $price ?? '0',
-                    'cost' => $lineCost,
+                    'gross_cost' => $grossLineCost,
+                    'cost' => $consumedLineCost,
                 ];
+            }
+
+            // Fallback if lot did not itemize per-roll IDs on cutting rows
+            if ($fabricConsumedCutRows->isNotEmpty() && Decimal::of($marketFabricConsumedCost)->isZero() && Decimal::of($marketFabricGrossCost)->isPositive() && Decimal::of($totalMarketKg)->isPositive()) {
+                $totalCutUsedKg = Decimal::of(Decimal::sum($fabricConsumedCutRows->pluck('roll_weight_kg')))
+                    ->minus(Decimal::sum($fabricConsumedCutRows->pluck('remaining_fabric_kg')));
+                if ($totalCutUsedKg->isPositive()) {
+                    $ratio = $totalCutUsedKg->isGreaterThan($totalMarketKg)
+                        ? Decimal::of('1')
+                        : $totalCutUsedKg->dividedBy($totalMarketKg, 8, RoundingMode::HalfUp);
+                    $marketFabricConsumedCost = Decimal::scale(Decimal::of($marketFabricGrossCost)->multipliedBy($ratio), 2);
+                }
+            }
+
+            if ($finishedPieces > 0 && ! $lot->is_dispatched) {
+                $remVal = Decimal::of($marketFabricGrossCost)->minus($marketFabricConsumedCost);
+                if ($remVal->isPositive()) {
+                    $remainingFabricValue = Decimal::scale($remVal, 2);
+                    $remainingKgTotal = Decimal::sum(collect($marketFabricDetails)->pluck('remaining_kg'));
+                    $remainingFabricDetails[] = [
+                        'stage' => 'market_rolls',
+                        'label' => 'মার্কেট রোল মজুদ · Uncut Market Fabric',
+                        'weight_kg' => $remainingKgTotal,
+                        'value' => $remainingFabricValue,
+                    ];
+                }
+            } else {
+                $marketFabricConsumedCost = $marketFabricGrossCost;
             }
         } elseif ($lot->isMergedDyeing()) {
             $sources = $lot->dyeingJobs->flatMap->sources;
@@ -107,7 +203,7 @@ final class LotCostCalculator
                         $lineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
                     }
 
-                    $yarnCost = Decimal::scale(Decimal::of($yarnCost)->plus($lineCost), 2);
+                    $yarnGrossCost = Decimal::scale(Decimal::of($yarnGrossCost)->plus($lineCost), 2);
 
                     $yarnDetails[] = [
                         'source_lot' => $sourceLot->lot_number,
@@ -121,40 +217,40 @@ final class LotCostCalculator
                     ];
                 }
             }
-        } else {
-            if ($knittingJob) {
-                foreach ($knittingJob->diaRows as $diaRow) {
-                    foreach ($diaRow->yarnLines as $line) {
-                        $yarn = $line->yarn;
-                        $price = $yarn?->price_per_kg;
-                        $qty = $line->quantity_kg ?? '0';
+        } elseif ($knittingJob) {
+            foreach ($knittingJob->diaRows as $diaRow) {
+                foreach ($diaRow->yarnLines as $line) {
+                    $yarn = $line->yarn;
+                    $price = $yarn?->price_per_kg;
+                    $qty = $line->quantity_kg ?? '0';
 
-                        if (! $price || Decimal::of($price)->isZero()) {
-                            $missingRates[] = 'Yarn price for '.($yarn->name ?? 'DIA '.$diaRow->dia);
-                            $lineCost = '0';
-                        } else {
-                            $lineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
-                        }
-
-                        $yarnCost = Decimal::scale(Decimal::of($yarnCost)->plus($lineCost), 2);
-
-                        $yarnDetails[] = [
-                            'dia' => $diaRow->dia,
-                            'yarn_id' => $yarn?->id,
-                            'yarn_name' => $yarn?->name ?? 'Unknown Yarn',
-                            'yarn_type' => $yarn?->yarn_type ?? '',
-                            'quantity_kg' => $qty,
-                            'price_per_kg' => $price ?? '0',
-                            'cost' => $lineCost,
-                        ];
+                    if (! $price || Decimal::of($price)->isZero()) {
+                        $missingRates[] = 'Yarn price for '.($yarn->name ?? 'DIA '.$diaRow->dia);
+                        $lineCost = '0';
+                    } else {
+                        $lineCost = Decimal::scale(Decimal::of($qty)->multipliedBy($price), 2);
                     }
+
+                    $yarnGrossCost = Decimal::scale(Decimal::of($yarnGrossCost)->plus($lineCost), 2);
+
+                    $yarnDetails[] = [
+                        'dia' => $diaRow->dia,
+                        'yarn_id' => $yarn?->id,
+                        'yarn_name' => $yarn?->name ?? 'Unknown Yarn',
+                        'yarn_type' => $yarn?->yarn_type ?? '',
+                        'quantity_kg' => $qty,
+                        'price_per_kg' => $price ?? '0',
+                        'cost' => $lineCost,
+                    ];
                 }
             }
         }
 
-        // 3. Mill Labor: Knitting Cost
-        $knittingCost = '0';
+        // 3. Mill Labor: Knitting Cost (Gross)
+        $knittingGrossCost = '0';
         $knittingDetails = [];
+        $knittedOutputKg = '0';
+
         if ($lot->isMergedDyeing()) {
             $sources = $lot->dyeingJobs->flatMap->sources;
             foreach ($sources as $source) {
@@ -171,9 +267,10 @@ final class LotCostCalculator
                     $missingRates[] = 'Knitting rate per kg ('.$sourceKnitting->company?->name.')';
                 }
 
-                $weight = $source->given_fabric_kg ?? '0';
+                $weight = (string) ($source->given_fabric_kg ?? '0');
+                $knittedOutputKg = (string) Decimal::of($knittedOutputKg)->plus($weight);
                 $lineCost = Decimal::scale(Decimal::of($weight)->multipliedBy($kRate ?: '0'), 2);
-                $knittingCost = Decimal::scale(Decimal::of($knittingCost)->plus($lineCost), 2);
+                $knittingGrossCost = Decimal::scale(Decimal::of($knittingGrossCost)->plus($lineCost), 2);
 
                 $knittingDetails[] = [
                     'source_lot' => $sourceLot->lot_number,
@@ -193,10 +290,10 @@ final class LotCostCalculator
             }
 
             foreach ($knittingJob->diaRows as $diaRow) {
-                // Charge basis: output fabric kg
-                $weight = $diaRow->output_fabric_kg ?? '0';
+                $weight = (string) ($diaRow->output_fabric_kg ?? '0');
+                $knittedOutputKg = (string) Decimal::of($knittedOutputKg)->plus($weight);
                 $lineCost = Decimal::scale(Decimal::of($weight)->multipliedBy($kRate ?: '0'), 2);
-                $knittingCost = Decimal::scale(Decimal::of($knittingCost)->plus($lineCost), 2);
+                $knittingGrossCost = Decimal::scale(Decimal::of($knittingGrossCost)->plus($lineCost), 2);
 
                 $knittingDetails[] = [
                     'dia' => $diaRow->dia,
@@ -207,9 +304,13 @@ final class LotCostCalculator
             }
         }
 
-        // 4. Mill Labor: Dyeing Cost
-        $dyeingCost = '0';
+        // 4. Mill Labor: Dyeing Cost (Gross) & Remaining Knitted / Dyed Fabric Mass Balance
+        $dyeingGrossCost = '0';
         $dyeingDetails = [];
+        $dyeGivenKg = '0';
+        $dyeGivenReturnedRowsKg = '0';
+        $dyeReturnedKg = '0';
+
         foreach ($lot->dyeingJobs as $dJob) {
             $dRate = $dJob->rate_per_kg
                 ?: $dJob->company?->default_dyeing_rate_per_kg
@@ -222,16 +323,24 @@ final class LotCostCalculator
             foreach ($dJob->colorBlocks as $block) {
                 $colorName = $block->color?->name ?? 'Unknown';
                 foreach ($block->rows as $dRow) {
-                    // Charge basis: returned fabric kg
-                    $weight = $dRow->returned_fabric_kg ?? $dRow->given_fabric_kg ?? '0';
-                    $lineCost = Decimal::scale(Decimal::of($weight)->multipliedBy($dRate ?: '0'), 2);
-                    $dyeingCost = Decimal::scale(Decimal::of($dyeingCost)->plus($lineCost), 2);
+                    $givenKg = (string) ($dRow->given_fabric_kg ?? '0');
+                    $retKg = (string) ($dRow->returned_fabric_kg ?? '0');
+                    $dyeGivenKg = (string) Decimal::of($dyeGivenKg)->plus($givenKg);
+
+                    if (Decimal::of($retKg)->isPositive()) {
+                        $dyeGivenReturnedRowsKg = (string) Decimal::of($dyeGivenReturnedRowsKg)->plus($givenKg);
+                        $dyeReturnedKg = (string) Decimal::of($dyeReturnedKg)->plus($retKg);
+                    }
+
+                    $chargeWeight = $dRow->returned_fabric_kg ?? $dRow->given_fabric_kg ?? '0';
+                    $lineCost = Decimal::scale(Decimal::of($chargeWeight)->multipliedBy($dRate ?: '0'), 2);
+                    $dyeingGrossCost = Decimal::scale(Decimal::of($dyeingGrossCost)->plus($lineCost), 2);
 
                     $dyeingDetails[] = [
                         'color' => $colorName,
                         'dia' => $dRow->dia,
-                        'returned_kg' => $dRow->returned_fabric_kg ?? '0',
-                        'given_kg' => $dRow->given_fabric_kg,
+                        'returned_kg' => $retKg,
+                        'given_kg' => $givenKg,
                         'rate_per_kg' => $dRate ?: '0',
                         'cost' => $lineCost,
                     ];
@@ -239,8 +348,87 @@ final class LotCostCalculator
             }
         }
 
+        // Compute consumed Yarn, Knitting, and Dyeing costs for partial completed shipments
+        $yarnConsumedCost = $yarnGrossCost;
+        $knittingConsumedCost = $knittingGrossCost;
+        $dyeingConsumedCost = $dyeingGrossCost;
+
+        if ($lot->fabric_source !== 'market_purchase' && $finishedPieces > 0 && ! $lot->is_dispatched) {
+            $fKnitUsed = Decimal::of('1');
+            if (Decimal::of($knittedOutputKg)->isPositive() && $lot->dyeingJobs->isNotEmpty()) {
+                $fKnitUsed = Decimal::of($dyeGivenKg)->isGreaterThanOrEqualTo($knittedOutputKg)
+                    ? Decimal::of('1')
+                    : Decimal::of($dyeGivenKg)->dividedBy($knittedOutputKg, 8, RoundingMode::HalfUp);
+
+                $remKnitKg = Decimal::of($knittedOutputKg)->minus($dyeGivenKg);
+                if ($remKnitKg->isPositive()) {
+                    $remKnitVal = Decimal::scale(
+                        Decimal::of($yarnGrossCost)->plus($knittingGrossCost)->multipliedBy(Decimal::of('1')->minus($fKnitUsed)),
+                        2
+                    );
+                    $remainingFabricDetails[] = [
+                        'stage' => 'knitting',
+                        'label' => 'নিটিং গ্রে কাপড় মজুদ · Remaining Knitted Fabric',
+                        'weight_kg' => Decimal::scale($remKnitKg),
+                        'value' => $remKnitVal,
+                    ];
+                }
+            }
+
+            $fDyeReturned = Decimal::of('1');
+            if (Decimal::of($dyeGivenKg)->isPositive() && Decimal::of($dyeGivenReturnedRowsKg)->isPositive() && Decimal::of($dyeGivenReturnedRowsKg)->isLessThan($dyeGivenKg)) {
+                $fDyeReturned = Decimal::of($dyeGivenReturnedRowsKg)->dividedBy($dyeGivenKg, 8, RoundingMode::HalfUp);
+            }
+
+            $fCutUsed = Decimal::of('1');
+            if (Decimal::of($dyeReturnedKg)->isPositive() && $fabricConsumedCutRows->isNotEmpty()) {
+                $cutConsumedKg = Decimal::of(Decimal::sum($fabricConsumedCutRows->pluck('roll_weight_kg')))
+                    ->minus(Decimal::sum($fabricConsumedCutRows->pluck('remaining_fabric_kg')));
+                if ($cutConsumedKg->isNegative()) {
+                    $cutConsumedKg = Decimal::of('0');
+                }
+                $fCutUsed = $cutConsumedKg->isGreaterThanOrEqualTo($dyeReturnedKg)
+                    ? Decimal::of('1')
+                    : $cutConsumedKg->dividedBy($dyeReturnedKg, 8, RoundingMode::HalfUp);
+
+                $remDyeKg = Decimal::of($dyeReturnedKg)->minus($cutConsumedKg);
+                if ($remDyeKg->isPositive()) {
+                    $dyedPoolVal = Decimal::of($yarnGrossCost)->plus($knittingGrossCost)
+                        ->multipliedBy($fKnitUsed)->multipliedBy($fDyeReturned)
+                        ->plus(Decimal::of($dyeingGrossCost)->multipliedBy($fDyeReturned));
+                    $remDyeVal = Decimal::scale($dyedPoolVal->multipliedBy(Decimal::of('1')->minus($fCutUsed)), 2);
+                    $remainingFabricDetails[] = [
+                        'stage' => 'dyeing',
+                        'label' => 'ডাইং কাপড় মজুদ · Remaining Dyed Fabric',
+                        'weight_kg' => Decimal::scale($remDyeKg),
+                        'value' => $remDyeVal,
+                    ];
+                }
+            }
+
+            $fYkToCut = $fKnitUsed->multipliedBy($fDyeReturned)->multipliedBy($fCutUsed);
+            $fDyeToCut = $fDyeReturned->multipliedBy($fCutUsed);
+
+            $yarnConsumedCost = Decimal::scale(Decimal::of($yarnGrossCost)->multipliedBy($fYkToCut), 2);
+            $knittingConsumedCost = Decimal::scale(Decimal::of($knittingGrossCost)->multipliedBy($fYkToCut), 2);
+            $dyeingConsumedCost = Decimal::scale(Decimal::of($dyeingGrossCost)->multipliedBy($fDyeToCut), 2);
+
+            $remainingFabricValue = Decimal::scale(
+                Decimal::of($yarnGrossCost)->minus($yarnConsumedCost)
+                    ->plus(Decimal::of($knittingGrossCost)->minus($knittingConsumedCost))
+                    ->plus(Decimal::of($dyeingGrossCost)->minus($dyeingConsumedCost)),
+                2
+            );
+        }
+
+        // Apply WIP cohort ratio so un-rejected pieces still in sewing WIP don't inflate partial-shipment unit cost
+        $yarnCost = Decimal::scale(Decimal::of($yarnConsumedCost)->multipliedBy($cohortRatio), 2);
+        $marketFabricCost = Decimal::scale(Decimal::of($marketFabricConsumedCost)->multipliedBy($cohortRatio), 2);
+        $knittingCost = Decimal::scale(Decimal::of($knittingConsumedCost)->multipliedBy($cohortRatio), 2);
+        $dyeingCost = Decimal::scale(Decimal::of($dyeingConsumedCost)->multipliedBy($cohortRatio), 2);
+
         // 5. Factory Labor: Cutting Cost
-        $cuttingCost = '0';
+        $cuttingGrossCost = '0';
         $cuttingDetails = [];
         $cuttingRates = Setting::getValue('cutting_rates', ['body' => '0', 'cutting' => '0', 'neck' => '0', 'rib' => '0']);
 
@@ -260,7 +448,7 @@ final class LotCostCalculator
             }
 
             $typeCost = Decimal::scale(Decimal::of($totalDozens)->multipliedBy($rate ?: '0'), 2);
-            $cuttingCost = Decimal::scale(Decimal::of($cuttingCost)->plus($typeCost), 2);
+            $cuttingGrossCost = Decimal::scale(Decimal::of($cuttingGrossCost)->plus($typeCost), 2);
 
             $cuttingDetails[$cType] = [
                 'type' => $cType,
@@ -270,8 +458,10 @@ final class LotCostCalculator
                 'cost' => $typeCost,
             ];
         }
+        $cuttingCost = Decimal::scale(Decimal::of($cuttingGrossCost)->multipliedBy($cohortRatio), 2);
 
         // 6. Factory Labor: Sewing Cost
+        $sewingGrossCost = '0';
         $sewingCost = '0';
         $sewingDetails = [];
         $sewingRates = Setting::getValue('sewing_rates', [
@@ -311,18 +501,8 @@ final class LotCostCalculator
             $colPieces = $stepKey.'_pieces';
 
             $totalPieces = Decimal::sum(
-                $sewingRows->map(function ($r) use ($stepKey, $colDozens, $colPieces) {
-                    if (isset($r->stage_data['total_pieces']) && ($r->stage_data['step'] ?? null) === $stepKey) {
-                        return (string) $r->stage_data['total_pieces'];
-                    }
-                    if ($r->job?->current_step === $stepKey && isset($r->stage_data['dozens'])) {
-                        return (string) Decimal::of($r->stage_data['dozens'])->multipliedBy(12)->plus($r->stage_data['pieces'] ?? 0);
-                    }
-                    if (isset($r->{$colDozens})) {
-                        return (string) Decimal::of($r->{$colDozens})->multipliedBy(12)->plus($r->{$colPieces} ?? 0);
-                    }
-
-                    return '0';
+                $sewingRows->map(function ($r) use ($stepKey, $colDozens, $colPieces): string {
+                    return self::extractSewingStepPieces($r, $stepKey, $colDozens, $colPieces);
                 })
             );
 
@@ -330,7 +510,12 @@ final class LotCostCalculator
                 continue;
             }
 
-            $dozens = CuttingQuantity::dozens($totalPieces);
+            $grossStepDozens = CuttingQuantity::dozens($totalPieces);
+            $effectivePieces = ($wipPieces > 0 && Decimal::of($totalPieces)->isGreaterThan($accountedPieces))
+                ? (string) $accountedPieces
+                : $totalPieces;
+            $effectiveDozens = CuttingQuantity::dozens($effectivePieces);
+
             $jobRate = $sewingRows->first(fn ($r) => $r->job?->current_step === $stepKey)?->job?->rate_per_dozen;
             $rate = $jobRate ?: ($sewingRates[$stepKey] ?? $defaultRate);
 
@@ -338,132 +523,195 @@ final class LotCostCalculator
                 $missingRates[] = $stepLabel.' sewing rate per dozen';
             }
 
-            $stepCost = Decimal::scale(Decimal::of($dozens)->multipliedBy($rate ?: '0'), 2);
+            $grossStepCost = Decimal::scale(Decimal::of($grossStepDozens)->multipliedBy($rate ?: '0'), 2);
+            $stepCost = Decimal::scale(Decimal::of($effectiveDozens)->multipliedBy($rate ?: '0'), 2);
+            $sewingGrossCost = Decimal::scale(Decimal::of($sewingGrossCost)->plus($grossStepCost), 2);
             $sewingCost = Decimal::scale(Decimal::of($sewingCost)->plus($stepCost), 2);
 
             $sewingDetails[$stepKey] = [
                 'step' => $stepKey,
                 'label' => $stepLabel,
-                'pieces' => $totalPieces,
-                'dozens' => $dozens,
+                'pieces' => $effectivePieces,
+                'gross_pieces' => $totalPieces,
+                'dozens' => $effectiveDozens,
                 'rate_per_dozen' => $rate ?: '0',
+                'gross_cost' => $grossStepCost,
                 'cost' => $stepCost,
             ];
         }
 
-        // 7. Direct Trim: Sewing Thread Cost
+        // 7. Direct Trim: Sewing Thread Cost (optional; can be managed via lot-specific expenses)
         $threadRate = $lot->thread_cost_per_dozen
             ?: Setting::getValue('thread_cost_per_dozen', '0');
 
-        if (! $threadRate || Decimal::of($threadRate)->isZero()) {
-            $missingRates[] = 'Thread cost per dozen';
-        }
-
         $threadCost = Decimal::scale(Decimal::of($finishedDozens)->multipliedBy($threadRate ?: '0'), 2);
 
-        // 8. Direct Packaging: Poly, Stickers, Packets
+        // 8. Direct Packaging: Poly, Stickers, Packets (uses lot-assigned materials & ratio when set, fallback to active defaults)
         $packingCost = '0';
         $packingDetails = [];
-        $activeMaterials = PackingMaterial::all()->keyBy('id');
 
         if ($packingRows->isNotEmpty()) {
-            $polyBag = $activeMaterials->firstWhere('category', 'poly_bag');
-            $packetBag = $activeMaterials->firstWhere('category', 'packet_material');
-            $otherStickers = $activeMaterials->where('category', 'other_sticker');
-
-            // Poly bags: 1 per piece
-            if ($polyBag) {
-                $polyRate = $polyBag->cost_per_unit ?? '0';
-                if (Decimal::of($polyRate)->isZero()) {
-                    $missingRates[] = 'Poly bag unit cost';
-                }
-                $cost = Decimal::scale(Decimal::of($packedPieces)->multipliedBy($polyRate), 2);
-                $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
-                $packingDetails[] = [
-                    'item' => $polyBag->name,
-                    'category' => 'poly_bag',
-                    'quantity' => $packedPieces,
-                    'unit_cost' => $polyRate,
-                    'cost' => $cost,
-                ];
-            }
-
-            // Packet master bags: 1 per packet
             $packedPackets = (int) $packingRows->sum('packets');
-            if ($packetBag) {
-                $pRate = $packetBag->cost_per_unit ?? '0';
-                if (Decimal::of($pRate)->isZero()) {
-                    $missingRates[] = 'Packet material unit cost';
-                }
-                $cost = Decimal::scale(Decimal::of($packedPackets)->multipliedBy($pRate), 2);
-                $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
-                $packingDetails[] = [
-                    'item' => $packetBag->name,
-                    'category' => 'packet_material',
-                    'quantity' => $packedPackets,
-                    'unit_cost' => $pRate,
-                    'cost' => $cost,
-                ];
-            }
+            $lotMaterials = $lot->packingMaterials;
 
-            // Size stickers: 1 per piece (if configured)
-            $hasSizeStickers = $activeMaterials->contains('category', 'size_sticker');
-            if ($hasSizeStickers) {
-                foreach ($packingRows->groupBy('size') as $sizeCode => $sRows) {
-                    $sPieces = $sRows->sum('total_pieces');
-                    $sizeSticker = $activeMaterials->first(fn ($m) => $m->category === 'size_sticker' && $m->size_code === $sizeCode)
-                        ?: $activeMaterials->firstWhere('category', 'size_sticker');
-
-                    $sRate = $sizeSticker?->cost_per_unit ?? '0';
-                    if (Decimal::of($sRate)->isZero()) {
-                        $missingRates[] = 'Size sticker unit cost'.($sizeCode ? ' ('.$sizeCode.')' : '');
+            if ($lotMaterials->isNotEmpty()) {
+                foreach ($lotMaterials as $mat) {
+                    $mRate = $mat->cost_per_unit ?? '0';
+                    if (Decimal::of($mRate)->isZero()) {
+                        $missingRates[] = $mat->name.' unit cost';
                     }
-                    $cost = Decimal::scale(Decimal::of($sPieces)->multipliedBy($sRate), 2);
+
+                    $matQty = (float) ($mat->material_qty ?? 1);
+                    $perPcs = max(1, (int) ($mat->per_pieces ?? 1));
+
+                    if ($mat->category === 'packet_material' && $perPcs === 1 && abs($matQty - 1.0) < 0.0001) {
+                        $neededUnits = $packedPackets;
+                    } elseif ($mat->category === 'size_sticker' && $mat->size_code) {
+                        $sizePcs = (int) $packingRows->where('size', $mat->size_code)->sum('total_pieces');
+                        $neededUnits = (int) ceil(($sizePcs * $matQty) / $perPcs);
+                    } else {
+                        $neededUnits = (int) ceil(($packedPieces * $matQty) / $perPcs);
+                    }
+
+                    if ($neededUnits <= 0) {
+                        continue;
+                    }
+
+                    $cost = Decimal::scale(Decimal::of($neededUnits)->multipliedBy($mRate), 2);
                     $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
                     $packingDetails[] = [
-                        'item' => ($sizeSticker?->name ?? 'Size Sticker').($sizeCode ? ' ('.$sizeCode.')' : ''),
-                        'category' => 'size_sticker',
-                        'quantity' => $sPieces,
-                        'unit_cost' => $sRate,
+                        'item' => $mat->name,
+                        'category' => $mat->category,
+                        'quantity' => $neededUnits,
+                        'unit_cost' => $mRate,
+                        'cost' => $cost,
+                    ];
+                }
+            } else {
+                $activeMaterials = PackingMaterial::where('is_active', true)->get();
+                $polyBag = $activeMaterials->firstWhere('category', 'poly_bag');
+                $packetBag = $activeMaterials->firstWhere('category', 'packet_material');
+                $otherStickers = $activeMaterials->where('category', 'other_sticker');
+
+                if ($polyBag) {
+                    $polyRate = $polyBag->cost_per_unit ?? '0';
+                    if (Decimal::of($polyRate)->isZero()) {
+                        $missingRates[] = 'Poly bag unit cost';
+                    }
+                    $cost = Decimal::scale(Decimal::of($packedPieces)->multipliedBy($polyRate), 2);
+                    $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
+                    $packingDetails[] = [
+                        'item' => $polyBag->name,
+                        'category' => 'poly_bag',
+                        'quantity' => $packedPieces,
+                        'unit_cost' => $polyRate,
+                        'cost' => $cost,
+                    ];
+                }
+
+                if ($packetBag) {
+                    $pRate = $packetBag->cost_per_unit ?? '0';
+                    if (Decimal::of($pRate)->isZero()) {
+                        $missingRates[] = 'Packet material unit cost';
+                    }
+                    $cost = Decimal::scale(Decimal::of($packedPackets)->multipliedBy($pRate), 2);
+                    $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
+                    $packingDetails[] = [
+                        'item' => $packetBag->name,
+                        'category' => 'packet_material',
+                        'quantity' => $packedPackets,
+                        'unit_cost' => $pRate,
+                        'cost' => $cost,
+                    ];
+                }
+
+                if ($activeMaterials->contains('category', 'size_sticker')) {
+                    foreach ($packingRows->groupBy('size') as $sizeCode => $sRows) {
+                        $sPieces = $sRows->sum('total_pieces');
+                        $sizeSticker = $activeMaterials->first(fn ($m) => $m->category === 'size_sticker' && $m->size_code === $sizeCode)
+                            ?: $activeMaterials->firstWhere('category', 'size_sticker');
+
+                        $sRate = $sizeSticker?->cost_per_unit ?? '0';
+                        if (Decimal::of($sRate)->isZero()) {
+                            $missingRates[] = 'Size sticker unit cost'.($sizeCode ? ' ('.$sizeCode.')' : '');
+                        }
+                        $cost = Decimal::scale(Decimal::of($sPieces)->multipliedBy($sRate), 2);
+                        $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
+                        $packingDetails[] = [
+                            'item' => ($sizeSticker?->name ?? 'Size Sticker').($sizeCode ? ' ('.$sizeCode.')' : ''),
+                            'category' => 'size_sticker',
+                            'quantity' => $sPieces,
+                            'unit_cost' => $sRate,
+                            'cost' => $cost,
+                        ];
+                    }
+                }
+
+                foreach ($otherStickers as $sticker) {
+                    $oRate = $sticker->cost_per_unit ?? '0';
+                    if (Decimal::of($oRate)->isZero()) {
+                        $missingRates[] = $sticker->name.' unit cost';
+                    }
+                    $cost = Decimal::scale(Decimal::of($packedPieces)->multipliedBy($oRate), 2);
+                    $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
+                    $packingDetails[] = [
+                        'item' => $sticker->name,
+                        'category' => 'other_sticker',
+                        'quantity' => $packedPieces,
+                        'unit_cost' => $oRate,
                         'cost' => $cost,
                     ];
                 }
             }
-
-            // Other stickers
-            foreach ($otherStickers as $sticker) {
-                $oRate = $sticker->cost_per_unit ?? '0';
-                if (Decimal::of($oRate)->isZero()) {
-                    $missingRates[] = $sticker->name.' unit cost';
-                }
-                $cost = Decimal::scale(Decimal::of($packedPieces)->multipliedBy($oRate), 2);
-                $packingCost = Decimal::scale(Decimal::of($packingCost)->plus($cost), 2);
-                $packingDetails[] = [
-                    'item' => $sticker->name,
-                    'category' => 'other_sticker',
-                    'quantity' => $packedPieces,
-                    'unit_cost' => $oRate,
-                    'cost' => $cost,
-                ];
-            }
         }
 
-        // 9. Carrying & Logistics Cost
+        // 9. Carrying & Logistics Cost (optional; can be managed via lot-specific expenses)
         $carryingRate = $lot->carrying_cost_per_dozen
             ?: Setting::getValue('carrying_cost_per_dozen', '0');
 
-        if (! $carryingRate || Decimal::of($carryingRate)->isZero()) {
-            $missingRates[] = 'Carrying cost per dozen';
-        }
-
         $carryingCost = Decimal::scale(Decimal::of($finishedDozens)->multipliedBy($carryingRate ?: '0'), 2);
 
-        // 10. Allocated Overhead / Shared Expenses (Rent, Utilities, Salaries)
-        $directExpenses = Decimal::sum($lot->expenses->pluck('amount'));
-        $allocatedExpenses = self::calculateAllocatedExpenses($lot, $finishedDozens);
+        // 10. Allocated Overhead / Shared Expenses (Multi-month per-piece from first cutting date + Direct Lot Expenses)
+        $directExpenses = Decimal::scale(
+            Decimal::sum($lot->expenses->where('allocation_method', 'lot_specific')->pluck('amount')),
+            2
+        );
+        // Backwards compatibility if any lot_id-linked expense had another method
+        if (Decimal::of($directExpenses)->isZero() && $lot->expenses->isNotEmpty()) {
+            $directExpenses = Decimal::scale(Decimal::sum($lot->expenses->pluck('amount')), 2);
+        }
+
+        $allocatedExpenses = self::calculateAllocatedExpenses($lot, $cohortRatio);
         $totalOverhead = Decimal::scale(Decimal::of($directExpenses)->plus($allocatedExpenses['amount']), 2);
 
-        // 11. Grand Total Cost & Finished Goods Unit Cost
+        // WIP Inventory Value (cost of cut & sewn garments still active on sewing floor, not rejected)
+        $wipValue = Decimal::scale(
+            Decimal::of($yarnConsumedCost)->minus($yarnCost)
+                ->plus(Decimal::of($marketFabricConsumedCost)->minus($marketFabricCost))
+                ->plus(Decimal::of($knittingConsumedCost)->minus($knittingCost))
+                ->plus(Decimal::of($dyeingConsumedCost)->minus($dyeingCost))
+                ->plus(Decimal::of($cuttingGrossCost)->minus($cuttingCost))
+                ->plus(Decimal::of($sewingGrossCost)->minus($sewingCost))
+                ->plus(Decimal::of($allocatedExpenses['gross_amount'])->minus($allocatedExpenses['amount'])),
+            2
+        );
+
+        // Gross cumulative spend on the lot
+        $grossLotSpend = Decimal::sum([
+            $yarnGrossCost,
+            $marketFabricGrossCost,
+            $knittingGrossCost,
+            $dyeingGrossCost,
+            $cuttingGrossCost,
+            $sewingGrossCost,
+            $threadCost,
+            $packingCost,
+            $carryingCost,
+            $directExpenses,
+            $allocatedExpenses['gross_amount'],
+        ]);
+
+        // Net Production Cost of Completed Goods
         $totalCost = Decimal::sum([
             $yarnCost,
             $marketFabricCost,
@@ -481,8 +729,8 @@ final class LotCostCalculator
             ? Decimal::scale(Decimal::of($totalCost)->dividedBy($finishedDozens, 6, RoundingMode::HalfUp), 2)
             : null;
 
-        $costPerPiece = $costPerDozen !== null
-            ? Decimal::scale(Decimal::of($costPerDozen)->dividedBy(12, 6, RoundingMode::HalfUp), 2)
+        $costPerPiece = $finishedPieces > 0
+            ? Decimal::scale(Decimal::of($totalCost)->dividedBy($finishedPieces, 6, RoundingMode::HalfUp), 2)
             : null;
 
         $missingRates = array_values(array_unique($missingRates));
@@ -493,39 +741,52 @@ final class LotCostCalculator
             'current_stage' => $lot->current_stage,
             'is_complete' => empty($missingRates),
             'missing_rates' => $missingRates,
+            'cut_pieces' => $cutPiecesTotal,
+            'rejected_pieces' => $rejectedPiecesTotal,
+            'wip_pieces' => $wipPieces,
             'finished_pieces' => $finishedPieces,
             'finished_dozens' => $finishedDozens,
-            'total_cost' => $totalCost,
+            'gross_lot_spend' => Decimal::scale($grossLotSpend, 2),
+            'remaining_fabric_value' => $remainingFabricValue,
+            'remaining_fabric_details' => $remainingFabricDetails,
+            'wip_value' => $wipValue,
+            'total_cost' => Decimal::scale($totalCost, 2),
             'cost_per_dozen' => $costPerDozen,
             'cost_per_piece' => $costPerPiece,
             'components' => [
                 'yarn' => [
                     'label' => 'Raw Yarn',
+                    'gross_cost' => $yarnGrossCost,
                     'cost' => $yarnCost,
                     'details' => $yarnDetails,
                 ],
                 'market_fabric' => [
                     'label' => 'Market Purchased Ready Fabric',
+                    'gross_cost' => $marketFabricGrossCost,
                     'cost' => $marketFabricCost,
                     'details' => $marketFabricDetails,
                 ],
                 'knitting' => [
                     'label' => 'Knitting Labor',
+                    'gross_cost' => $knittingGrossCost,
                     'cost' => $knittingCost,
                     'details' => $knittingDetails,
                 ],
                 'dyeing' => [
                     'label' => 'Dyeing Labor',
+                    'gross_cost' => $dyeingGrossCost,
                     'cost' => $dyeingCost,
                     'details' => $dyeingDetails,
                 ],
                 'cutting' => [
                     'label' => 'Cutting Labor',
+                    'gross_cost' => $cuttingGrossCost,
                     'cost' => $cuttingCost,
                     'details' => $cuttingDetails,
                 ],
                 'sewing' => [
                     'label' => 'Sewing Assembly',
+                    'gross_cost' => $sewingGrossCost,
                     'cost' => $sewingCost,
                     'details' => $sewingDetails,
                 ],
@@ -549,69 +810,227 @@ final class LotCostCalculator
                     'cost' => $totalOverhead,
                     'direct' => $directExpenses,
                     'allocated' => $allocatedExpenses['amount'],
+                    'gross_allocated' => $allocatedExpenses['gross_amount'],
                     'period_month' => $allocatedExpenses['period_month'],
                     'details' => $allocatedExpenses['details'],
                 ],
             ],
-            'color_dia_breakdown' => self::buildColorDiaBreakdown($lot, $totalCost, $finishedDozens),
+            'color_dia_breakdown' => self::buildColorDiaBreakdown($lot, Decimal::scale($totalCost, 2), $finishedDozens),
         ];
     }
 
     /**
-     * Allocate monthly shared expenses pro-rata by finished dozens.
+     * Compute factory-wide active piece counts (Sando + Underpants at Cutting -> Packing)
+     * for a given YYYY-MM month, returning ['total_pieces' => int, 'by_lot' => array<int, int>].
+     * Only lots whose first cutting date (or first factory activity) is <= end of month are included.
      *
-     * @return array{amount: string, period_month: string, details: array<int, mixed>}
+     * @return array{total_pieces: int, by_lot: array<int, int>}
      */
-    private static function calculateAllocatedExpenses(Lot $lot, string $lotDozens): array
+    public static function monthlyFactoryPiecePool(string $periodMonth): array
     {
-        if (! Decimal::of($lotDozens)->isPositive()) {
-            return ['amount' => '0', 'period_month' => '', 'details' => []];
-        }
+        $start = Carbon::parse($periodMonth.'-01')->startOfMonth()->toDateString();
+        $end = Carbon::parse($periodMonth.'-01')->endOfMonth()->toDateString();
 
-        // Determine relevant period month (from packing date, sewing date, or lot date)
-        $latestPacking = $lot->packingRows->sortByDesc('job.packing_date')->first()?->job?->packing_date;
-        $latestSewing = $lot->sewingRows->sortByDesc('job.sewing_date')->first()?->job?->sewing_date;
-        $date = $latestPacking ?? $latestSewing ?? $lot->lot_date;
-        $periodMonth = $date ? $date->format('Y-m') : now()->format('Y-m');
+        /** @var array<int, array<string, array{cut: int, neck: int, sew: int, pack: int}>> $lotBatchPieces */
+        $lotBatchPieces = [];
 
-        $sharedExpenses = FactoryExpense::where('period_month', $periodMonth)
-            ->where('allocation_method', 'pro_rata_finished_dozens')
-            ->whereNull('lot_id')
+        $batchKeyFn = fn (int $lotId, ?string $color, int|string|null $dia, ?string $batch): string => $lotId.'|'.strtolower(trim((string) $color)).'|'.(int) $dia.'|'.strtolower(trim((string) $batch));
+
+        // 1. Cutting rows in month (body & cutting primary; neck secondary)
+        $cutRows = CuttingJobRoll::with('job:id,cutting_date,cutting_type')
+            ->whereIn('cutting_type', ['body', 'cutting', 'neck'])
+            ->whereHas('job', fn ($q) => $q->whereBetween('cutting_date', [$start, $end]))
             ->get();
 
-        if ($sharedExpenses->isEmpty()) {
-            return ['amount' => '0', 'period_month' => $periodMonth, 'details' => []];
+        foreach ($cutRows as $row) {
+            $lotId = (int) $row->lot_id;
+            if ($lotId <= 0) {
+                continue;
+            }
+            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
+            $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
+            $pcs = (int) CuttingQuantity::pieces($row);
+            if ($row->cutting_type === 'neck') {
+                $lotBatchPieces[$lotId][$bKey]['neck'] += $pcs;
+            } else {
+                $lotBatchPieces[$lotId][$bKey]['cut'] += $pcs;
+            }
         }
 
-        // Total finished dozens across all lots active in that month
-        $allMonthPackingDozens = Decimal::sum(
-            PackingJobRow::whereHas('job', fn ($q) => $q->whereRaw("strftime('%Y-%m', packing_date) = ?", [$periodMonth]))
-                ->pluck('dozens')
-        );
+        // 2. Sewing rows in month (max pieces across steps per batch so multi-step sewing doesn't double count)
+        $sewRows = SewingJobRow::with('job:id,sewing_date,current_step')
+            ->whereHas('job', fn ($q) => $q->whereBetween('sewing_date', [$start, $end]))
+            ->get();
 
-        $totalMonthDozens = Decimal::of($allMonthPackingDozens)->isGreaterThan($lotDozens)
-            ? $allMonthPackingDozens
-            : $lotDozens;
+        /** @var array<int, array<string, array<string, int>>> $sewStepSums */
+        $sewStepSums = [];
+        foreach ($sewRows as $row) {
+            $lotId = (int) $row->lot_id;
+            if ($lotId <= 0) {
+                continue;
+            }
+            $step = (string) ($row->stage_data['step'] ?? $row->job?->current_step ?? 'fold');
+            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
+            $pcs = (int) self::extractSewingStepPieces($row, $step, $step.'_dozens', $step.'_pieces');
+            $sewStepSums[$lotId][$bKey][$step] = ($sewStepSums[$lotId][$bKey][$step] ?? 0) + $pcs;
+        }
+        foreach ($sewStepSums as $lotId => $batches) {
+            foreach ($batches as $bKey => $steps) {
+                $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
+                $lotBatchPieces[$lotId][$bKey]['sew'] = max($steps);
+            }
+        }
 
-        $allocatedSum = '0';
-        $details = [];
+        // 3. Packing rows in month
+        $packRows = PackingJobRow::with('job:id,packing_date')
+            ->whereHas('job', fn ($q) => $q->whereBetween('packing_date', [$start, $end]))
+            ->get();
 
-        foreach ($sharedExpenses as $exp) {
-            $share = Decimal::scale(Decimal::of($exp->amount)->multipliedBy($lotDozens)->dividedBy($totalMonthDozens, 6, RoundingMode::HalfUp), 2);
-            $allocatedSum = Decimal::scale(Decimal::of($allocatedSum)->plus($share), 2);
-            $details[] = [
-                'title' => $exp->title,
-                'category' => $exp->category,
-                'total_expense' => $exp->amount,
-                'lot_share' => $share,
-            ];
+        foreach ($packRows as $row) {
+            $lotId = (int) $row->lot_id;
+            if ($lotId <= 0) {
+                continue;
+            }
+            $bKey = $batchKeyFn($lotId, $row->color, $row->dia, $row->batch_number);
+            $lotBatchPieces[$lotId][$bKey] ??= ['cut' => 0, 'neck' => 0, 'sew' => 0, 'pack' => 0];
+            $lotBatchPieces[$lotId][$bKey]['pack'] += (int) $row->total_pieces;
+        }
+
+        $byLot = [];
+        $totalPieces = 0;
+
+        foreach ($lotBatchPieces as $lotId => $batches) {
+            $lotSum = 0;
+            foreach ($batches as $counts) {
+                $lotSum += max($counts['cut'], $counts['neck'], $counts['sew'], $counts['pack']);
+            }
+            if ($lotSum > 0) {
+                $byLot[$lotId] = $lotSum;
+                $totalPieces += $lotSum;
+            }
         }
 
         return [
-            'amount' => $allocatedSum,
-            'period_month' => $periodMonth,
+            'total_pieces' => $totalPieces,
+            'by_lot' => $byLot,
+        ];
+    }
+
+    /**
+     * Allocate monthly shared expenses starting from when the lot first enters cutting.
+     * Across each active month M, total shared expense of M is divided by total factory active pieces
+     * (Sando + Underpants at Cutting -> Packed) and multiplied by this lot's active pieces in M.
+     *
+     * @return array{amount: string, gross_amount: string, period_month: string, details: array<int, mixed>}
+     */
+    private static function calculateAllocatedExpenses(Lot $lot, BigDecimal $cohortRatio): array
+    {
+        // Expense starts ONLY when the lot first goes to cutting (fallback to sewing/packing only if cutting rows weren't logged)
+        $firstCuttingDate = $lot->cuttingRows
+            ->map(fn ($r) => $r->job?->cutting_date)
+            ->filter()
+            ->sort()
+            ->first();
+
+        $firstSewingDate = $lot->sewingRows
+            ->map(fn ($r) => $r->job?->sewing_date)
+            ->filter()
+            ->sort()
+            ->first();
+
+        $firstPackingDate = $lot->packingRows
+            ->map(fn ($r) => $r->job?->packing_date)
+            ->filter()
+            ->sort()
+            ->first();
+
+        $firstFactoryDate = $firstCuttingDate ?? $firstSewingDate ?? $firstPackingDate;
+
+        if (! $firstFactoryDate) {
+            return ['amount' => '0.00', 'gross_amount' => '0.00', 'period_month' => '', 'details' => []];
+        }
+
+        $firstMonth = $firstFactoryDate->format('Y-m');
+
+        // Collect all months >= firstMonth in which this lot had cutting, sewing, or packing work
+        $activeMonths = collect()
+            ->merge($lot->cuttingRows->map(fn ($r) => $r->job?->cutting_date?->format('Y-m')))
+            ->merge($lot->sewingRows->map(fn ($r) => $r->job?->sewing_date?->format('Y-m')))
+            ->merge($lot->packingRows->map(fn ($r) => $r->job?->packing_date?->format('Y-m')))
+            ->filter(fn (?string $m): bool => $m !== null && $m >= $firstMonth)
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($activeMonths->isEmpty()) {
+            return ['amount' => '0.00', 'gross_amount' => '0.00', 'period_month' => '', 'details' => []];
+        }
+
+        $grossAllocatedSum = '0.00';
+        $details = [];
+
+        foreach ($activeMonths as $month) {
+            $sharedExpenses = FactoryExpense::where('period_month', $month)
+                ->where('allocation_method', 'pro_rata_finished_dozens')
+                ->whereNull('lot_id')
+                ->get();
+
+            if ($sharedExpenses->isEmpty()) {
+                continue;
+            }
+
+            $pool = self::monthlyFactoryPiecePool($month);
+            $lotMonthPieces = $pool['by_lot'][$lot->id] ?? 0;
+            $totalMonthPieces = max($pool['total_pieces'], $lotMonthPieces);
+
+            if ($lotMonthPieces <= 0 || $totalMonthPieces <= 0) {
+                continue;
+            }
+
+            foreach ($sharedExpenses as $exp) {
+                $ratePerPiece = Decimal::of($exp->amount)->dividedBy($totalMonthPieces, 8, RoundingMode::HalfUp);
+                $share = Decimal::scale($ratePerPiece->multipliedBy($lotMonthPieces), 2);
+                $grossAllocatedSum = Decimal::scale(Decimal::of($grossAllocatedSum)->plus($share), 2);
+
+                $details[] = [
+                    'month' => $month,
+                    'title' => $exp->title,
+                    'category' => $exp->category,
+                    'total_expense' => $exp->amount,
+                    'factory_pieces' => $totalMonthPieces,
+                    'lot_pieces' => $lotMonthPieces,
+                    'cost_per_piece' => Decimal::scale($ratePerPiece, 4),
+                    'lot_share' => $share,
+                ];
+            }
+        }
+
+        $netAllocatedSum = Decimal::scale(Decimal::of($grossAllocatedSum)->multipliedBy($cohortRatio), 2);
+        $periodLabel = $activeMonths->count() === 1
+            ? (string) $activeMonths->first()
+            : $activeMonths->first().' → '.$activeMonths->last();
+
+        return [
+            'amount' => $netAllocatedSum,
+            'gross_amount' => $grossAllocatedSum,
+            'period_month' => $periodLabel,
             'details' => $details,
         ];
+    }
+
+    private static function extractSewingStepPieces(SewingJobRow $r, string $stepKey, string $colDozens, string $colPieces): string
+    {
+        if (isset($r->stage_data['total_pieces']) && ($r->stage_data['step'] ?? null) === $stepKey) {
+            return (string) $r->stage_data['total_pieces'];
+        }
+        if ($r->job?->current_step === $stepKey && isset($r->stage_data['dozens'])) {
+            return (string) Decimal::of($r->stage_data['dozens'])->multipliedBy(12)->plus($r->stage_data['pieces'] ?? 0);
+        }
+        if (isset($r->{$colDozens})) {
+            return (string) Decimal::of($r->{$colDozens})->multipliedBy(12)->plus($r->{$colPieces} ?? 0);
+        }
+
+        return '0';
     }
 
     /**
@@ -630,14 +1049,13 @@ final class LotCostCalculator
 
         foreach ($groups as $key => $rows) {
             [$color, $dia] = explode('|', $key);
-            $cutDozens = Decimal::sum($rows->pluck('dozens'));
-            $cutPieces = (int) (string) Decimal::of($cutDozens)->multipliedBy(12);
+            $cutPieces = (int) (string) Decimal::sum($rows->map(fn ($r): string => CuttingQuantity::pieces($r)));
+            $cutDozens = CuttingQuantity::dozens((string) $cutPieces);
 
             $matchedPacking = $packingRows->where('color', $color)->where('dia', (int) $dia);
-            $packedPcs = $matchedPacking->sum('total_pieces');
+            $packedPcs = (int) $matchedPacking->sum('total_pieces');
             $packedDoz = $packedPcs > 0 ? CuttingQuantity::dozens((string) $packedPcs) : '0';
 
-            // Pro-rata cost attribution by output finished dozens (or cut dozens if not packed)
             $hasFinished = Decimal::of($totalFinishedDozens)->isPositive() && Decimal::of($packedDoz)->isPositive();
 
             $batchCost = $hasFinished

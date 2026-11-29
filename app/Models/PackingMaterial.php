@@ -13,6 +13,8 @@ class PackingMaterial extends AuditedModel
     {
         return [
             'cost_per_unit' => 'decimal:6',
+            'material_qty' => 'decimal:4',
+            'per_pieces' => 'integer',
             'min_stock_alert' => 'integer',
             'is_active' => 'boolean',
         ];

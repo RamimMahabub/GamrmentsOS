@@ -226,7 +226,10 @@
                                     {{ $stationJob->rows->count() }} batches<br>
                                     <span class="hint">{{ $stationJob->rows->pluck('lot.lot_number')->unique()->join(', ') }}</span>
                                 </td>
-                                <td class="number font-semibold text-emerald-700">{{ \App\Support\Decimal::display($passedPieces, 0, true) }} pcs</td>
+                                <td class="number font-semibold text-emerald-700">
+                                    <div>{{ number_format((int) $passedPieces) }} pcs</div>
+                                    <div class="text-[11px] font-normal text-muted">{{ number_format(intdiv((int) $passedPieces, 12)) }} doz{{ ((int) $passedPieces % 12) > 0 ? ' + '.((int) $passedPieces % 12).' pc' : '' }}</div>
+                                </td>
                                 <td class="number font-medium text-blue-700">{{ \App\Support\Decimal::display($altered, 0, true) }} pcs</td>
                                 <td class="number font-medium text-rose-700">{{ \App\Support\Decimal::display($rejected, 0, true) }} pcs</td>
                                 <td>
@@ -254,7 +257,10 @@
                                     {{ $stationJob->rows->count() }} batches<br>
                                     <span class="hint">{{ $stationJob->rows->pluck('lot.lot_number')->unique()->join(', ') }}</span>
                                 </td>
-                                <td class="number font-semibold">{{ \App\Support\Decimal::display($ironedPieces, 0, true) }} pcs</td>
+                                <td class="number font-semibold">
+                                    <div>{{ number_format((int) $ironedPieces) }} pcs</div>
+                                    <div class="text-[11px] font-normal text-muted">{{ number_format(intdiv((int) $ironedPieces, 12)) }} doz{{ ((int) $ironedPieces % 12) > 0 ? ' + '.((int) $ironedPieces % 12).' pc' : '' }}</div>
+                                </td>
                                 <td>
                                     <div class="flex items-center gap-2 justify-end">
                                         <a class="link text-xs" href="{{ route('sewing-jobs.edit', ['sewing_job' => $stationJob, 'workflow' => $workflow ?? 'sando']) }}">Edit</a>
@@ -283,7 +289,10 @@
                                     {{ $stationJob->rows->count() }} batches<br>
                                     <span class="hint">{{ $stationJob->rows->pluck('lot.lot_number')->unique()->join(', ') }}</span>
                                 </td>
-                                <td class="number font-semibold">{{ \App\Support\Decimal::display($completedPieces, 0, true) }} pcs</td>
+                                <td class="number font-semibold">
+                                    <div>{{ number_format((int) $completedPieces) }} pcs</div>
+                                    <div class="text-[11px] font-normal text-muted">{{ number_format(intdiv((int) $completedPieces, 12)) }} doz{{ ((int) $completedPieces % 12) > 0 ? ' + '.((int) $completedPieces % 12).' pc' : '' }}</div>
+                                </td>
                                 @if($step === 'neck_finishing')
                                     <td class="number">{{ \App\Support\Decimal::display(\App\Support\Decimal::sum($stationJob->rows->map(fn ($row): string => (string) $row->rejected_pieces)), 0, true) }}</td>
                                 @endif

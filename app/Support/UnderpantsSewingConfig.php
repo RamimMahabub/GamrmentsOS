@@ -14,18 +14,33 @@ class UnderpantsSewingConfig
         'lock' => [
             ['key' => 'lk_front', 'label' => 'Front Lock', 'rate' => '10.00'],
             ['key' => 'lk_hem', 'label' => 'Bottom Hem Lock', 'rate' => '10.00'],
-        ],
-        'elastic_join' => [
             ['key' => 'el_waist', 'label' => 'Waist Elastic Join', 'rate' => '12.00'],
         ],
     ];
 
     /**
-     * @return array<string, array<int, array{key: string, label: string, rate?: string}>>
+     * @return array{over_lock: array<int, array{key: string, label: string, rate?: string}>, lock: array<int, array{key: string, label: string, rate?: string}>}
      */
     public static function getGroups(): array
     {
-        return Setting::getValue('underpants_sewing_steps', self::DEFAULT_STEPS);
+        $raw = Setting::getValue('underpants_sewing_steps', self::DEFAULT_STEPS);
+        $overLock = array_values($raw['over_lock'] ?? self::DEFAULT_STEPS['over_lock']);
+        $lock = array_values($raw['lock'] ?? self::DEFAULT_STEPS['lock']);
+
+        // Backwards compatibility: fold any legacy elastic_join items into lock
+        if (! empty($raw['elastic_join']) && is_array($raw['elastic_join'])) {
+            $existingLockKeys = array_column($lock, 'key');
+            foreach ($raw['elastic_join'] as $item) {
+                if (! in_array($item['key'] ?? '', $existingLockKeys, true)) {
+                    $lock[] = $item;
+                }
+            }
+        }
+
+        return [
+            'over_lock' => $overLock,
+            'lock' => $lock,
+        ];
     }
 
     /**
@@ -38,7 +53,7 @@ class UnderpantsSewingConfig
         $groups = self::getGroups();
         $flat = [];
 
-        foreach (['over_lock', 'lock', 'elastic_join'] as $groupKey) {
+        foreach (['over_lock', 'lock'] as $groupKey) {
             $items = $groups[$groupKey] ?? [];
             foreach ($items as $item) {
                 $flat[] = [
@@ -54,15 +69,20 @@ class UnderpantsSewingConfig
     }
 
     /**
-     * Save dynamic steps configuration with validation (1-8 sub-steps per group).
+     * Save dynamic steps configuration with validation (up to 12 sub-steps per group).
      */
     public static function saveGroups(array $groups): void
     {
+        // Fold legacy elastic_join submissions into lock if present
+        if (! empty($groups['elastic_join']) && is_array($groups['elastic_join'])) {
+            $groups['lock'] = array_merge($groups['lock'] ?? [], $groups['elastic_join']);
+        }
+
         $sanitized = [];
-        foreach (['over_lock', 'lock', 'elastic_join'] as $groupKey) {
+        foreach (['over_lock', 'lock'] as $groupKey) {
             $items = $groups[$groupKey] ?? [];
             $validItems = [];
-            foreach (array_slice($items, 0, 8) as $item) {
+            foreach (array_slice($items, 0, 12) as $item) {
                 $label = trim((string) ($item['label'] ?? ''));
                 if ($label !== '') {
                     $key = ! empty($item['key']) ? preg_replace('/[^a-z0-9_]/', '', strtolower($item['key'])) : preg_replace('/[^a-z0-9_]/', '', strtolower($label));
@@ -73,9 +93,6 @@ class UnderpantsSewingConfig
                         'rate' => $rate,
                     ];
                 }
-            }
-            if (empty($validItems) && $groupKey === 'elastic_join') {
-                $validItems[] = ['key' => 'el_waist', 'label' => 'Waist Elastic Join', 'rate' => '12.00'];
             }
             $sanitized[$groupKey] = $validItems;
         }

@@ -110,7 +110,7 @@ class FabricInventoryController extends Controller
                 'partial_rolls' => $partialRolls,
                 'colors' => $colors,
                 'dias' => $dias,
-                'dyeing_houses' => $lot->dyeingJobs->pluck('company.name')->unique()->values(),
+                'dyeing_houses' => $dyeingHouses,
                 'latest_return_date' => $lot->dyeingJobs->max('return_date'),
             ];
         });
@@ -151,7 +151,8 @@ class FabricInventoryController extends Controller
             'colorOptions' => Color::orderBy('name')->pluck('name'),
             'diaPresets' => Setting::getValue('dia_presets', [18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40]),
             'defaultWeightUnit' => Setting::getValue('default_weight_unit', 'kg'),
-            'currency' => Setting::getValue('currency_label', 'BDT'),
+            'currency' => Setting::getValue('currency_label', '৳'),
+            'previewSandoLot' => $service->generateLotNumber('sando', now()->toDateString()),
             'previewBoxerLot' => $service->generateLotNumber('boxer', now()->toDateString()),
             'previewUnderwearLot' => $service->generateLotNumber('underwear', now()->toDateString()),
         ]);
@@ -160,8 +161,9 @@ class FabricInventoryController extends Controller
     public function storeMarketLot(MarketRollLotRequest $request, MarketRollService $service): RedirectResponse
     {
         $lot = $service->createLotWithRolls($request->validated());
+        $label = $lot->isUnderpants() ? 'Underpants' : 'Sando';
 
-        return to_route('fabric.show', $lot)->with('status', "Underpants Lot {$lot->lot_number} created with market rolls.");
+        return to_route('fabric.show', $lot)->with('status', "{$label} Lot {$lot->lot_number} created with market rolls.");
     }
 
     public function show(Lot $lot): View

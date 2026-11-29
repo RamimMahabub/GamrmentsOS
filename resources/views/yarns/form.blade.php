@@ -2,10 +2,8 @@
 <x-slot name="header"><x-page-heading :title="$yarn->exists ? 'Edit yarn · সুতা পরিবর্তন' : 'Add yarn · নতুন সুতা'"><a class="btn btn-secondary" href="{{ route('yarns.index') }}">Back · ফিরে যান</a></x-page-heading></x-slot>
 <form class="max-w-4xl" method="POST" action="{{ $yarn->exists ? route('yarns.update',$yarn) : route('yarns.store') }}" x-data="yarnForm(@js($form))">@csrf @if($yarn->exists) @method('PUT') @endif
     <div class="panel divide-y divide-line overflow-hidden">
-        <div class="grid gap-5 p-6 {{ $yarn->exists ? 'sm:grid-cols-3' : 'sm:grid-cols-4' }}">
-            @unless($yarn->exists)
-            <label class="field">Date · তারিখ<input required name="movement_date" type="date" value="{{ old('movement_date',now()->toDateString()) }}"></label>
-            @endunless
+        <div class="grid gap-5 p-6 sm:grid-cols-4">
+            <label class="field">Date · তারিখ<input required name="movement_date" type="date" value="{{ old('movement_date', $yarnDate ?? now()->toDateString()) }}"></label>
             <label class="field">Yarn name · সুতার নাম<input required name="name" type="text" value="{{ old('name',$yarn->name) }}" placeholder="Sudan"></label>
             <label class="field">Yarn type · সুতার ধরন<input required name="yarn_type" type="text" value="{{ old('yarn_type',$yarn->yarn_type) }}" placeholder="34 Single"></label>
             <label class="field">Origin · দেশ<input required name="country_of_origin" type="text" value="{{ old('country_of_origin',$yarn->country_of_origin) }}" placeholder="India"></label>

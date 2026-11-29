@@ -52,7 +52,9 @@ class KnittingJobController extends Controller
             'presets' => Setting::getValue('dia_presets', [32, 34, 36, 40]), 'date' => old('entry_date', $job->entry_date?->format('Y-m-d') ?? now()->toDateString()),
             'lotNumber' => $job->exists ? $job->lot->lot_number : null];
 
-        return view('knitting.form', compact('job', 'form'));
+        $defaultKnittingRate = (string) Setting::getValue('default_knitting_rate_per_kg', '0');
+
+        return view('knitting.form', compact('job', 'form', 'defaultKnittingRate'));
     }
 
     public function store(KnittingRequest $request, KnittingService $service): RedirectResponse

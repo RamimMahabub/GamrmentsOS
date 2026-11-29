@@ -2,7 +2,15 @@
 <x-slot name="header"><x-page-heading :title="$job->exists ? 'Edit knitting shipment' : 'Assign shipment to knitting'" subtitle="Simple ledger entry by DIA."><a class="btn btn-secondary" href="{{ route('knitting-jobs.index') }}">All shipments</a></x-page-heading></x-slot>
 <form method="POST" action="{{ $job->exists ? route('knitting-jobs.update',$job) : route('knitting-jobs.store') }}" x-data="knittingForm(@js($form))" class="space-y-4">@csrf @if($job->exists) @method('PUT') @endif
 <section class="panel overflow-hidden">
-<div class="panel-head"><div class="flex items-center gap-3"><span class="step">1</span><h2>কোম্পানি ও সুতা · Company &amp; Yarn</h2></div><span class="pill" x-text="preview"></span></div>
+<div class="panel-head"><div class="flex items-center gap-3"><span class="step">1</span><h2>পণ্য, কোম্পানি ও সুতা · Product, Company &amp; Yarn</h2></div><span class="pill" x-text="preview"></span></div>
+<div class="border-b border-line bg-canvas/40 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <span class="text-xs font-semibold text-ink">এই নিটিং লটটি কোন পণ্যের জন্য? · Product Type</span>
+    <select name="product_type" class="py-1.5 px-3 text-xs font-semibold rounded-lg border border-line bg-surface text-ink">
+        <option value="sando" @selected(old('product_type', $job->lot?->product_type ?? 'sando') === 'sando')>স্যান্ডো (গেঞ্জি) · Sando (Undershirt)</option>
+        <option value="boxer" @selected(old('product_type', $job->lot?->product_type ?? 'sando') === 'boxer')>বক্সার (আন্ডারপ্যান্টস) · Boxer</option>
+        <option value="underwear" @selected(old('product_type', $job->lot?->product_type ?? 'sando') === 'underwear')>আন্ডারওয়্যার (আন্ডারপ্যান্টস) · Underwear</option>
+    </select>
+</div>
 <div class="grid gap-4 p-5 lg:grid-cols-2">
 <div><livewire:company-picker type="knitting" :selected="(string)old('company_id',$job->company_id ?? '')"/></div>
 <div>
@@ -47,7 +55,46 @@
 </tr></tfoot>
 </table></div>
 <p x-show="overStockYarns().length" x-text="overStockMessage()" class="mx-5 mt-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger" role="alert"></p>
-<div class="grid gap-4 border-t border-line p-5 sm:grid-cols-2"><label class="field">ডেলিভারি তারিখ · Delivery date (optional)<input name="delivery_date" type="date" value="{{ old('delivery_date',$job->delivery_date?->format('Y-m-d')) }}" :min="date"></label><label class="field">নোট · Notes (optional)<input name="notes" type="text" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label></div>
+@php
+    $savedKnitRate = old('rate_per_kg', $job->rate_per_kg !== null ? (string) $job->rate_per_kg : '');
+    $defKnitKg = (float) ($defaultKnittingRate ?? 0);
+    $defKnitLb = number_format($defKnitKg * 0.45359237, 2);
+@endphp
+<div class="grid gap-4 border-t border-line p-5 sm:grid-cols-3">
+    <div class="field" x-data="{
+        factor: 0.45359237,
+        rateUnit: 'kg',
+        rateKg: @js((string) $savedKnitRate),
+        rateDisplay: @js((string) $savedKnitRate),
+        setRateUnit(u) {
+            if (this.rateUnit === u) return;
+            this.rateUnit = u;
+            let n = parseFloat(this.rateKg);
+            if (isNaN(n) || n <= 0) { this.rateDisplay = ''; return; }
+            this.rateDisplay = u === 'lb' ? (n * this.factor).toFixed(2) : n.toFixed(2);
+        },
+        updateRate(val) {
+            this.rateDisplay = val;
+            let n = parseFloat(val);
+            if (val === '' || isNaN(n) || n < 0) { this.rateKg = ''; return; }
+            this.rateKg = this.rateUnit === 'lb' ? (n / this.factor).toFixed(2) : n.toFixed(2);
+        }
+    }">
+        <span class="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#50525d]">
+            <span x-text="'এই লটের নিটিং রেট / ' + (rateUnit === 'lb' ? 'পাউন্ড' : 'কেজি') + ' ({{ $currency ?? '৳' }}) · Lot Rate'"></span>
+            <span class="flex gap-1 text-[10px] font-normal">
+                <button type="button" @click="setRateUnit('kg')" :class="rateUnit === 'kg' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5 text-muted hover:text-ink'">KG</button>
+                <button type="button" @click="setRateUnit('lb')" :class="rateUnit === 'lb' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5 text-muted hover:text-ink'">LB</button>
+            </span>
+        </span>
+        <input type="number" step="0.01" min="0" x-model="rateDisplay" @input="updateRate($event.target.value)" :placeholder="rateUnit === 'lb' ? 'ডিফল্ট: {{ $currency ?? '৳' }}{{ $defKnitLb }} / lb' : 'ডিফল্ট: {{ $currency ?? '৳' }}{{ number_format($defKnitKg, 2) }} / kg'" aria-label="Lot knitting rate">
+        <input type="hidden" name="rate_per_kg" :value="rateKg">
+        <span class="hint" x-show="parseFloat(rateKg) > 0" x-text="'এই লটের আলাদা রেট: {{ $currency ?? '৳' }}' + parseFloat(rateKg).toFixed(2) + '/kg (≈ {{ $currency ?? '৳' }}' + (parseFloat(rateKg) * factor).toFixed(2) + '/lb)'"></span>
+        <span class="hint" x-show="!rateKg || parseFloat(rateKg) <= 0">খালি রাখলে সেটিংসের ডিফল্ট রেট ({{ $currency ?? '৳' }}{{ number_format($defKnitKg, 2) }}/kg · {{ $currency ?? '৳' }}{{ $defKnitLb }}/lb) দিয়ে হিসাব হবে।</span>
+    </div>
+    <label class="field">ডেলিভারি তারিখ · Delivery date (optional)<input name="delivery_date" type="date" value="{{ old('delivery_date',$job->delivery_date?->format('Y-m-d')) }}" :min="date"></label>
+    <label class="field">নোট · Notes (optional)<input name="notes" type="text" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
+</div>
 </section>
 <div class="flex justify-end gap-3"><a class="btn btn-secondary" href="{{ route('knitting-jobs.index') }}">Cancel</a><button class="btn btn-primary" :disabled="!selected.length || overStockYarns().length > 0">{{ $job->exists ? 'Save shipment changes' : 'Assign shipment' }}</button></div>
 </form></x-app-layout>

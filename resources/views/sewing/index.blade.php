@@ -60,13 +60,50 @@
                 </button>
             @endforeach
         </div>
-        <div class="sewing-station-grid" x-show="workflow === 'underpants'" x-cloak>
-            @foreach($underpantsSteps as $step)
-                <button type="button" class="sewing-station-card" :class="active === '{{ $step['key'] }}' ? 'active' : ''" @click="active = active === '{{ $step['key'] }}' ? null : '{{ $step['key'] }}'">
-                    <span class="sewing-station-number">{{ $loop->iteration }}</span>
-                    <strong class="truncate text-xs">{{ $step['label'] }}</strong>
-                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'বন্ধ ↑' : 'খুলুন →'"></b>
-                </button>
+        @php
+            $underpantsGroupedStations = [
+                'over_lock' => [
+                    'title' => '১. ওভারলক · Over Lock',
+                    'badge_class' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                    'card_border' => 'border-l-4 border-l-emerald-500',
+                    'items' => collect($underpantsSteps)->where('group', 'over_lock')->values(),
+                ],
+                'lock' => [
+                    'title' => '২. লক (ইলাস্টিক সহ) · Lock (incl. Elastic)',
+                    'badge_class' => 'bg-blue-100 text-blue-800 border-blue-200',
+                    'card_border' => 'border-l-4 border-l-blue-500',
+                    'items' => collect($underpantsSteps)->whereIn('group', ['lock', 'elastic_join'])->values(),
+                ],
+                'qc' => [
+                    'title' => '৩. কিউসি ও আয়রন · QC & Iron',
+                    'badge_class' => 'bg-amber-100 text-amber-800 border-amber-200',
+                    'card_border' => 'border-l-4 border-l-amber-500',
+                    'items' => collect($underpantsSteps)->where('group', 'qc')->values(),
+                ],
+            ];
+            $underpantsStepNumber = 0;
+        @endphp
+        <div x-show="workflow === 'underpants'" x-cloak class="space-y-3 mt-2">
+            @foreach($underpantsGroupedStations as $groupKey => $groupInfo)
+                @if($groupInfo['items']->isNotEmpty())
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ $groupInfo['badge_class'] }}">
+                                {{ $groupInfo['title'] }}
+                            </span>
+                        </div>
+                        <div class="sewing-station-grid">
+                            @foreach($groupInfo['items'] as $step)
+                                @php $underpantsStepNumber++; @endphp
+                                <button type="button" class="sewing-station-card {{ $groupInfo['card_border'] }}" :class="active === '{{ $step['key'] }}' ? 'active' : ''" @click="active = active === '{{ $step['key'] }}' ? null : '{{ $step['key'] }}'">
+                                    <span class="sewing-station-number">{{ $underpantsStepNumber }}</span>
+                                    <strong class="truncate text-xs">{{ $step['label'] }}</strong>
+                                    <b class="sewing-station-action" x-text="active === '{{ $step['key'] }}' ? 'বন্ধ ↑' : 'খুলুন →'"></b>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             @endforeach
         </div>
         <div class="sewing-inline-stations">
@@ -115,6 +152,16 @@
             </form>
         </div>
 
+        @php
+            $fmtDoz = function (string|int|float $pcs): string {
+                $total = (int) round((float) $pcs);
+                $doz = intdiv($total, 12);
+                $rem = $total % 12;
+
+                return number_format($doz).' doz'.($rem > 0 ? ' + '.$rem.' pc' : '');
+            };
+        @endphp
+
         {{-- Sando Ledger Table --}}
         <div x-show="workflow === 'sando'" class="overflow-x-auto">
             <table class="w-full border-collapse text-sm">
@@ -122,6 +169,7 @@
                     <tr class="bg-raised/80 text-ink">
                         <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
                         <th class="border border-line px-3 py-2.5 text-left font-semibold">স্টেশন · Station</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ডজন · Dozens</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">মোট পিস · Pieces</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">ব্যাচ · Batches</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">এন্ট্রি · Entries</th>
@@ -133,12 +181,13 @@
                         <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40 cursor-pointer" @click="active = '{{ $step['key'] }}'">
                             <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $loop->iteration }}</td>
                             <td class="border border-line px-3 py-2.5 font-semibold text-ink">{{ $step['label'] }}</td>
-                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['pieces'], 0, true) }} pcs</td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold text-accent tabular-nums">{{ $fmtDoz($sandoOverview[$step['key']]['pieces']) }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ number_format((int) $sandoOverview[$step['key']]['pieces']) }} pcs</td>
                             <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $sandoOverview[$step['key']]['batches'] }}</td>
                             <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $sandoOverview[$step['key']]['executions'] }}</td>
                             <td class="border border-line px-3 py-2.5 text-right text-xs tabular-nums">
                                 @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
-                                    <span class="text-emerald-700 font-semibold">পাস: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['passed_pieces'], 0, true) }}</span> ·
+                                    <span class="text-emerald-700 font-semibold">পাস: {{ number_format((int) $sandoOverview[$step['key']]['passed_pieces']) }} ({{ $fmtDoz($sandoOverview[$step['key']]['passed_pieces']) }})</span> ·
                                     <span class="text-blue-700">অল্টার: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['altered'], 0, true) }}</span> ·
                                     <span class="text-rose-700">বাতিল: {{ \App\Support\Decimal::display((string) $sandoOverview[$step['key']]['rejected'], 0, true) }}</span>
                                 @else
@@ -151,7 +200,8 @@
                 <tfoot>
                     <tr class="bg-raised/90 font-bold text-ink">
                         <td colspan="2" class="border border-line px-3 py-3 text-right">সর্বমোট · Summary</td>
-                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ \App\Support\Decimal::display((string) $sandoKpis['final_passed'], 0, true) }} pcs</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ $fmtDoz($sandoKpis['final_passed']) }}</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">{{ number_format((int) $sandoKpis['final_passed']) }} pcs</td>
                         <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $sandoKpis['batches'] }}</td>
                         <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $sandoKpis['handoffs'] }}</td>
                         <td class="border border-line px-3 py-3 text-right text-xs tabular-nums">
@@ -170,6 +220,7 @@
                     <tr class="bg-raised/80 text-ink">
                         <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
                         <th class="border border-line px-3 py-2.5 text-left font-semibold">স্টেশন · Station</th>
+                        <th class="border border-line px-3 py-2.5 text-right font-semibold">ডজন · Dozens</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">মোট পিস · Pieces</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">ব্যাচ · Batches</th>
                         <th class="border border-line px-3 py-2.5 text-right font-semibold">এন্ট্রি · Entries</th>
@@ -178,15 +229,29 @@
                 </thead>
                 <tbody>
                     @foreach($underpantsSteps as $step)
+                        @php
+                            $grp = $step['group'] ?? 'lock';
+                            $grpBadge = match ($grp) {
+                                'over_lock' => ['label' => 'ওভারলক · Over Lock', 'class' => 'bg-emerald-100 text-emerald-800 border-emerald-200'],
+                                'qc' => ['label' => 'কিউসি · QC / Iron', 'class' => 'bg-amber-100 text-amber-800 border-amber-200'],
+                                default => ['label' => 'লক · Lock', 'class' => 'bg-blue-100 text-blue-800 border-blue-200'],
+                            };
+                        @endphp
                         <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40 cursor-pointer" @click="active = '{{ $step['key'] }}'">
                             <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $loop->iteration }}</td>
-                            <td class="border border-line px-3 py-2.5 font-semibold text-ink">{{ $step['label'] }}</td>
-                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['pieces'], 0, true) }} pcs</td>
+                            <td class="border border-line px-3 py-2.5 font-semibold text-ink">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span>{{ $step['label'] }}</span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border {{ $grpBadge['class'] }}">{{ $grpBadge['label'] }}</span>
+                                </div>
+                            </td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold text-accent tabular-nums">{{ $fmtDoz($underpantsOverview[$step['key']]['pieces']) }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">{{ number_format((int) $underpantsOverview[$step['key']]['pieces']) }} pcs</td>
                             <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $underpantsOverview[$step['key']]['batches'] }}</td>
                             <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $underpantsOverview[$step['key']]['executions'] }}</td>
                             <td class="border border-line px-3 py-2.5 text-right text-xs tabular-nums">
                                 @if(in_array($step['key'], ['qc_phase_1', 'qc_phase_2'], true))
-                                    <span class="text-emerald-700 font-semibold">পাস: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['passed_pieces'], 0, true) }}</span> ·
+                                    <span class="text-emerald-700 font-semibold">পাস: {{ number_format((int) $underpantsOverview[$step['key']]['passed_pieces']) }} ({{ $fmtDoz($underpantsOverview[$step['key']]['passed_pieces']) }})</span> ·
                                     <span class="text-blue-700">অল্টার: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['altered'], 0, true) }}</span> ·
                                     <span class="text-rose-700">বাতিল: {{ \App\Support\Decimal::display((string) $underpantsOverview[$step['key']]['rejected'], 0, true) }}</span>
                                 @else
@@ -199,7 +264,8 @@
                 <tfoot>
                     <tr class="bg-raised/90 font-bold text-ink">
                         <td colspan="2" class="border border-line px-3 py-3 text-right">সর্বমোট · Summary</td>
-                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ \App\Support\Decimal::display((string) $underpantsKpis['final_passed'], 0, true) }} pcs</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">Final QC passed: {{ $fmtDoz($underpantsKpis['final_passed']) }}</td>
+                        <td class="border border-line px-3 py-3 text-right tabular-nums text-emerald-700">{{ number_format((int) $underpantsKpis['final_passed']) }} pcs</td>
                         <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $underpantsKpis['batches'] }}</td>
                         <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $underpantsKpis['handoffs'] }}</td>
                         <td class="border border-line px-3 py-3 text-right text-xs tabular-nums">

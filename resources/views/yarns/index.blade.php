@@ -103,6 +103,7 @@
                     <thead>
                         <tr class="bg-raised/80 text-ink">
                             <th class="w-14 border border-line px-3 py-2.5 text-center font-semibold">ক্র:নং</th>
+                            <th class="border border-line px-3 py-2.5 text-left font-semibold">তারিখ · Date</th>
                             <th class="border border-line px-3 py-2.5 text-left font-semibold">সুতার নাম · Yarn</th>
                             <th class="border border-line px-3 py-2.5 text-right font-semibold">দাম · Price</th>
                             <th class="border border-line px-3 py-2.5 text-right font-semibold">মজুদ · Stock</th>
@@ -122,6 +123,9 @@
                             <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
                                 <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">
                                     {{ $yarns->firstItem() + $index }}
+                                </td>
+                                <td class="border border-line px-3 py-2.5 tabular-nums whitespace-nowrap">
+                                    {{ ($yarn->yarn_date ?? $yarn->created_at)?->format('d/m/y') ?? '—' }}
                                 </td>
                                 <td class="border border-line px-3 py-2.5">
                                     <a href="{{ route('yarns.show', $yarn) }}" class="font-semibold text-ink hover:underline">
@@ -163,7 +167,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="border border-line px-4 py-8 text-center text-muted">
+                                <td colspan="8" class="border border-line px-4 py-8 text-center text-muted">
                                     কোনো সুতা নেই · No yarn added yet.
                                 </td>
                             </tr>
@@ -171,7 +175,7 @@
                     </tbody>
                     <tfoot>
                         <tr class="bg-raised/90 font-bold text-ink">
-                            <td colspan="3" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
+                            <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
                             <td class="border border-line px-3 py-3 text-right tabular-nums">
                                 {{ \App\Support\Decimal::display(\App\Modules\Yarn\UnitConverter::fromKg($metrics['total_kg'] ?? '0', $defaultUnit)) }} {{ $defaultUnit }}
                                 @if($defaultUnit !== 'kg')

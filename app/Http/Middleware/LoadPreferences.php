@@ -14,7 +14,7 @@ class LoadPreferences
     {
         $preferences = Setting::whereIn('key', ['default_weight_unit', 'currency_label'])->pluck('value', 'key');
         View::share('defaultUnit', $preferences['default_weight_unit'] ?? 'lb');
-        View::share('currency', $preferences['currency_label'] ?? 'BDT');
+        View::share('currency', $preferences['currency_label'] ?? '৳');
 
         return $next($request);
     }

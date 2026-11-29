@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'GarmentOS'),
+    'name' => env('APP_NAME', 'Fahim Product'),
 
     /*
     |--------------------------------------------------------------------------

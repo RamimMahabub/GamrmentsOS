@@ -56,13 +56,15 @@ class PackingMaterialController extends Controller
     public function store(PackingMaterialRequest $request, PackingStockLedger $ledger): RedirectResponse
     {
         $data = $request->validated();
+        $initialQty = (string) ($data['stock_quantity'] ?? $request->input('initial_stock', '0'));
+        unset($data['stock_quantity']);
         $material = PackingMaterial::create($data);
 
-        if ($request->filled('initial_stock') && Decimal::of($request->input('initial_stock'))->isPositive()) {
+        if (Decimal::of($initialQty)->isPositive()) {
             $ledger->write(
                 $material,
                 'opening',
-                (string) $request->input('initial_stock'),
+                $initialQty,
                 now()->toDateString(),
                 unitCost: $material->cost_per_unit,
                 note: 'Initial opening stock'
@@ -72,16 +74,37 @@ class PackingMaterialController extends Controller
         return to_route('packing-materials.index')->with('status', "Material '{$material->name}' created.");
     }
 
-    public function edit(PackingMaterial $packingMaterial): View
+    public function edit(PackingMaterial $packingMaterial, PackingStockLedger $ledger): View
     {
         return view('packing.materials.form', [
             'material' => $packingMaterial,
+            'currentStock' => $ledger->balance($packingMaterial),
         ]);
     }
 
-    public function update(PackingMaterialRequest $request, PackingMaterial $packingMaterial): RedirectResponse
+    public function update(PackingMaterialRequest $request, PackingMaterial $packingMaterial, PackingStockLedger $ledger): RedirectResponse
     {
-        $packingMaterial->update($request->validated());
+        $data = $request->validated();
+        $targetQty = (string) ($data['stock_quantity'] ?? '');
+        unset($data['stock_quantity']);
+
+        $packingMaterial->update($data);
+
+        if ($request->exists('stock_quantity') && $targetQty !== '') {
+            $currentBalance = $ledger->balance($packingMaterial);
+            $delta = Decimal::of($targetQty)->minus($currentBalance);
+
+            if (! $delta->isZero()) {
+                $ledger->write(
+                    $packingMaterial,
+                    'adjustment',
+                    Decimal::scale($delta),
+                    now()->toDateString(),
+                    unitCost: $packingMaterial->cost_per_unit,
+                    note: 'Stock updated from material edit'
+                );
+            }
+        }
 
         return to_route('packing-materials.index')->with('status', "Material '{$packingMaterial->name}' updated.");
     }

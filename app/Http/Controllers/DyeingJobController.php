@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\DyeingRequest;
 use App\Models\Color;
 use App\Models\DyeingJob;
+use App\Models\Setting;
 use App\Modules\Dyeing\DyeingService;
 use App\Modules\Dyeing\FabricAvailability;
 use Illuminate\Http\RedirectResponse;
@@ -49,7 +50,9 @@ class DyeingJobController extends Controller
             'colors' => Color::orderBy('name')->pluck('name')->all(),
         ];
 
-        return view('dyeing.form', compact('job', 'lots', 'form'));
+        $defaultDyeingRate = (string) Setting::getValue('default_dyeing_rate_per_kg', '0');
+
+        return view('dyeing.form', compact('job', 'lots', 'form', 'defaultDyeingRate'));
     }
 
     public function store(DyeingRequest $request, DyeingService $service): RedirectResponse

@@ -84,7 +84,7 @@ class MarketRollLotRequest extends ManufacturingRequest
     public function rules(): array
     {
         return [
-            'product_type' => ['required', Rule::in(['boxer', 'underwear'])],
+            'product_type' => ['required', Rule::in(['sando', 'boxer', 'underwear'])],
             'lot_number' => ['nullable', 'string', 'max:50', 'unique:lots,lot_number'],
             'lot_date' => ['required', 'date'],
             'enter_roll_weight' => ['sometimes', 'boolean'],

@@ -72,7 +72,12 @@ class PackingJobController extends Controller
 
     public function store(PackingJobRequest $request, PackingService $service): RedirectResponse
     {
-        $job = $service->save($request->validated());
+        $validated = $request->validated();
+        if ($redirect = $this->ensureLotMaterialsConfigured($validated)) {
+            return $redirect;
+        }
+
+        $job = $service->save($validated);
 
         return to_route('packing-jobs.show', $job)->with('status', 'Packing job recorded.');
     }
@@ -91,9 +96,47 @@ class PackingJobController extends Controller
 
     public function update(PackingJobRequest $request, PackingJob $packingJob, PackingService $service): RedirectResponse
     {
-        $service->save($request->validated(), $packingJob);
+        $validated = $request->validated();
+        if ($redirect = $this->ensureLotMaterialsConfigured($validated)) {
+            return $redirect;
+        }
+
+        $service->save($validated, $packingJob);
 
         return to_route('packing-jobs.show', $packingJob)->with('status', 'Packing job updated.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function ensureLotMaterialsConfigured(array $validated): ?RedirectResponse
+    {
+        $lotIds = collect($validated['rows'] ?? [])
+            ->map(fn (array $row): int => (int) explode('|', (string) ($row['group_key'] ?? ''))[0])
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values();
+
+        if ($lotIds->isEmpty()) {
+            return null;
+        }
+
+        $submittedLotMaterials = $validated['lot_materials'] ?? [];
+        $missingLots = Lot::with('packingMaterials')
+            ->whereIn('id', $lotIds)
+            ->get()
+            ->filter(fn (Lot $lot): bool => empty($submittedLotMaterials[$lot->id]) && $lot->packingMaterials->isEmpty());
+
+        if ($missingLots->isEmpty()) {
+            return null;
+        }
+
+        $lotNames = $missingLots->pluck('lot_number')->implode(', ');
+
+        return to_route('lots.packing-materials.index')
+            ->withErrors([
+                'materials' => "প্যাকিং সেভ করার আগে লট ({$lotNames}) এর জন্য প্যাকিং সামগ্রী বাছাই করুন। · Please select packing materials for lot(s) ({$lotNames}) before saving packing.",
+            ]);
     }
 
     public function destroy(PackingJob $packingJob, PackingService $service): RedirectResponse

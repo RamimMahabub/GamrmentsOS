@@ -9,7 +9,8 @@ class KnittingRequest extends ManufacturingRequest
 {
     public function rules(): array
     {
-        return ['company_id' => ['required', 'integer'], 'yarn_ids' => ['required', 'array', 'min:1', 'max:30'],
+        return ['product_type' => ['nullable', Rule::in(['sando', 'boxer', 'underwear'])],
+            'company_id' => ['required', 'integer'], 'yarn_ids' => ['required', 'array', 'min:1', 'max:30'],
             'yarn_ids.*' => ['required', 'integer', 'distinct'], 'entry_date' => ['required', 'date_format:Y-m-d'],
             'delivery_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:entry_date'], 'input_unit' => ['required', Rule::in(['lb', 'kg'])],
             'rate_per_kg' => ['nullable', 'numeric', 'min:0'],

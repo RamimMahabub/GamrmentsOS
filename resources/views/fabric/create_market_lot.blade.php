@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-heading title="নতুন মার্কেট কাপড় · New Underpants Lot from Market Rolls" subtitle="রঙ ও ডায়া অনুযায়ী বাজার থেকে কেনা কাপড়ের হিসাব · Simple ledger by color and DIA.">
+        <x-page-heading title="নতুন মার্কেট কাপড় · New Lot from Market Rolls" subtitle="রঙ ও ডায়া অনুযায়ী বাজার থেকে কেনা কাপড়ের হিসাব · Simple ledger by color and DIA.">
             <a class="btn btn-secondary" href="{{ route('fabric.index') }}">সব কাপড় · All fabric</a>
         </x-page-heading>
     </x-slot>
@@ -11,7 +11,8 @@
         defaultPrice: '',
         defaultPriceText: '',
         priceUnit: 'kg',
-        currency: @js($currency ?? 'BDT'),
+        currency: @js($currency ?? '৳'),
+        previewSando: @js($previewSandoLot ?? ''),
         previewBoxer: @js($previewBoxerLot),
         previewUnderwear: @js($previewUnderwearLot),
         customLotNumber: '',
@@ -23,6 +24,7 @@
 
         get activeLotNumber() {
             if (this.customLotNumber.trim()) return this.customLotNumber;
+            if (this.productType === 'sando') return this.previewSando;
             return this.productType === 'boxer' ? this.previewBoxer : this.previewUnderwear;
         },
 
@@ -353,6 +355,7 @@
                 <label class="field">
                     <span>পণ্যের ধরন · Product Type</span>
                     <select name="product_type" x-model="productType" required>
+                        <option value="sando">স্যান্ডো (গেঞ্জি) · Sando (Undershirt)</option>
                         <option value="boxer">বক্সার · Boxer</option>
                         <option value="underwear">আন্ডারওয়্যার · Underwear</option>
                     </select>
@@ -378,7 +381,7 @@
 
                 <div class="field">
                     <span class="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#50525d]">
-                        <span x-text="'দর (প্রতি ' + (priceUnit === 'lb' ? 'পাউন্ড' : 'কেজি') + ') · Price / ' + priceUnit + ' ({{ $currency ?? 'BDT' }})'"></span>
+                        <span x-text="'দর (প্রতি ' + (priceUnit === 'lb' ? 'পাউন্ড' : 'কেজি') + ') · Price / ' + priceUnit + ' ({{ $currency ?? '৳' }})'"></span>
                         <span class="flex gap-1 text-[10px] font-normal">
                             <button type="button" @click="setPriceUnit('lb')" :class="priceUnit === 'lb' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5'">LB</button>
                             <button type="button" @click="setPriceUnit('kg')" :class="priceUnit === 'kg' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5'">KG</button>
@@ -386,7 +389,7 @@
                     </span>
                     <input type="number" step="0.01" min="0" x-model="defaultPriceText" @input="updateDefaultPrice($event.target.value)" :placeholder="priceUnit === 'lb' ? '0.00 / lb' : '0.00 / kg'" aria-label="Default purchase price">
                     <input type="hidden" name="default_purchase_price_per_kg" :value="defaultPrice ? format(defaultPrice, 2) : ''">
-                    <span class="hint" x-show="parseFloat(defaultPrice) > 0" x-text="priceUnit === 'lb' ? '≈ ' + format(defaultPrice, 2) + ' {{ $currency ?? 'BDT' }} / kg' : '≈ ' + format(parseFloat(defaultPrice) * 0.45359237, 2) + ' {{ $currency ?? 'BDT' }} / lb'"></span>
+                    <span class="hint" x-show="parseFloat(defaultPrice) > 0" x-text="priceUnit === 'lb' ? '≈ ' + format(defaultPrice, 2) + ' {{ $currency ?? '৳' }} / kg' : '≈ ' + format(parseFloat(defaultPrice) * 0.45359237, 2) + ' {{ $currency ?? '৳' }} / lb'"></span>
                 </div>
             </div>
 

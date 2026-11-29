@@ -42,7 +42,46 @@
 <section class="panel overflow-hidden" x-show="blocks.length">
 <div class="panel-head"><h2>সর্বমোট · Grand total</h2><span class="hint">সব ফেরত দিলে অপচয় চূড়ান্ত হবে</span></div>
 <div class="grid gap-4 p-5 sm:grid-cols-3"><div class="rounded-lg border border-line p-3"><span class="hint">মোট দিয়েছি · GIVEN</span><div class="mt-1 text-xl font-bold" x-text="format(totals(allRows()).given)+' kg'"></div><div class="hint" x-text="format(fromKg(totals(allRows()).given,'lb'))+' lb'"></div></div><div class="rounded-lg border border-line p-3"><span class="hint">মোট ফেরত · RETURNED</span><div class="mt-1 text-xl font-bold" x-text="totals(allRows()).returned===null ? '—' : format(totals(allRows()).returned)+' kg'"></div><div class="hint" x-show="totals(allRows()).returned!==null" x-text="format(fromKg(totals(allRows()).returned,'lb'))+' lb'"></div></div><div class="rounded-lg border border-line p-3"><span class="hint">মোট অপচয় · WASTE</span><div class="mt-1 text-xl font-bold" x-text="totals(allRows()).waste===null ? '—' : format(totals(allRows()).waste,2)+'%'"></div></div></div>
-<div class="grid gap-4 border-t border-line p-5 sm:grid-cols-2"><label class="field">ফেরত তারিখ · Return date (optional)<input type="date" name="return_date" value="{{ old('return_date',$job->return_date?->format('Y-m-d')) }}"></label><label class="field">নোট · Notes (optional)<input type="text" name="notes" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label></div>
+@php
+    $savedDyeRate = old('rate_per_kg', $job->rate_per_kg !== null ? (string) $job->rate_per_kg : '');
+    $defDyeKg = (float) ($defaultDyeingRate ?? 0);
+    $defDyeLb = number_format($defDyeKg * 0.45359237, 2);
+@endphp
+<div class="grid gap-4 border-t border-line p-5 sm:grid-cols-3">
+    <div class="field" x-data="{
+        factor: 0.45359237,
+        rateUnit: 'kg',
+        rateKg: @js((string) $savedDyeRate),
+        rateDisplay: @js((string) $savedDyeRate),
+        setRateUnit(u) {
+            if (this.rateUnit === u) return;
+            this.rateUnit = u;
+            let n = parseFloat(this.rateKg);
+            if (isNaN(n) || n <= 0) { this.rateDisplay = ''; return; }
+            this.rateDisplay = u === 'lb' ? (n * this.factor).toFixed(2) : n.toFixed(2);
+        },
+        updateRate(val) {
+            this.rateDisplay = val;
+            let n = parseFloat(val);
+            if (val === '' || isNaN(n) || n < 0) { this.rateKg = ''; return; }
+            this.rateKg = this.rateUnit === 'lb' ? (n / this.factor).toFixed(2) : n.toFixed(2);
+        }
+    }">
+        <span class="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#50525d]">
+            <span x-text="'এই লটের ডাইং রেট / ' + (rateUnit === 'lb' ? 'পাউন্ড' : 'কেজি') + ' ({{ $currency ?? '৳' }}) · Lot Rate'"></span>
+            <span class="flex gap-1 text-[10px] font-normal">
+                <button type="button" @click="setRateUnit('kg')" :class="rateUnit === 'kg' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5 text-muted hover:text-ink'">KG</button>
+                <button type="button" @click="setRateUnit('lb')" :class="rateUnit === 'lb' ? 'rounded bg-accent-soft px-2 py-0.5 text-accent font-semibold' : 'px-2 py-0.5 text-muted hover:text-ink'">LB</button>
+            </span>
+        </span>
+        <input type="number" step="0.01" min="0" x-model="rateDisplay" @input="updateRate($event.target.value)" :placeholder="rateUnit === 'lb' ? 'ডিফল্ট: {{ $currency ?? '৳' }}{{ $defDyeLb }} / lb' : 'ডিফল্ট: {{ $currency ?? '৳' }}{{ number_format($defDyeKg, 2) }} / kg'" aria-label="Lot dyeing rate">
+        <input type="hidden" name="rate_per_kg" :value="rateKg">
+        <span class="hint" x-show="parseFloat(rateKg) > 0" x-text="'এই লটের আলাদা রেট: {{ $currency ?? '৳' }}' + parseFloat(rateKg).toFixed(2) + '/kg (≈ {{ $currency ?? '৳' }}' + (parseFloat(rateKg) * factor).toFixed(2) + '/lb)'"></span>
+        <span class="hint" x-show="!rateKg || parseFloat(rateKg) <= 0">খালি রাখলে সেটিংসের ডিফল্ট রেট ({{ $currency ?? '৳' }}{{ number_format($defDyeKg, 2) }}/kg · {{ $currency ?? '৳' }}{{ $defDyeLb }}/lb) দিয়ে হিসাব হবে।</span>
+    </div>
+    <label class="field">ফেরত তারিখ · Return date (optional)<input type="date" name="return_date" value="{{ old('return_date',$job->return_date?->format('Y-m-d')) }}"></label>
+    <label class="field">নোট · Notes (optional)<input type="text" name="notes" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
+</div>
 <div x-show="excessReturn()" class="mx-5 mb-5 rounded-lg border border-warning-line bg-warning-soft p-4"><label class="flex items-start gap-3"><input type="checkbox" name="confirm_excess_return" value="1" @checked(old('confirm_excess_return'))><span>ফেরত বেশি হয়েছে — নিশ্চিত করুন · Returned exceeds given — confirm.</span></label></div>
 </section>
 <p x-show="overAllocated()" class="rounded-lg bg-danger-soft p-4 text-sm text-danger" role="alert">মজুদের চেয়ে বেশি কাপড় দেওয়া হয়েছে · Allocation exceeds available fabric for a DIA.</p>

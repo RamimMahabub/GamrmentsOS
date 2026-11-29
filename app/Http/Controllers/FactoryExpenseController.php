@@ -6,6 +6,8 @@ use App\Http\Requests\FactoryExpenseRequest;
 use App\Models\FactoryExpense;
 use App\Models\Lot;
 use App\Support\Decimal;
+use App\Support\LotCostCalculator;
+use Brick\Math\RoundingMode;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,8 +31,16 @@ class FactoryExpenseController extends Controller
 
         $allMonthExpenses = FactoryExpense::where('period_month', $selectedMonth)->get();
         $totalAmount = Decimal::sum($allMonthExpenses->pluck('amount'));
+        $sharedAmount = Decimal::sum($allMonthExpenses->where('allocation_method', 'pro_rata_finished_dozens')->whereNull('lot_id')->pluck('amount'));
+        $lotSpecificAmount = Decimal::sum($allMonthExpenses->where('allocation_method', 'lot_specific')->pluck('amount'));
         $allocatedAmount = Decimal::sum($allMonthExpenses->where('allocation_method', '!=', 'unallocated')->pluck('amount'));
         $unallocatedAmount = Decimal::scale(Decimal::of($totalAmount)->minus($allocatedAmount));
+
+        $monthPool = LotCostCalculator::monthlyFactoryPiecePool($selectedMonth);
+        $activePiecesInMonth = $monthPool['total_pieces'];
+        $sharedPerPiece = $activePiecesInMonth > 0
+            ? Decimal::scale(Decimal::of($sharedAmount)->dividedBy($activePiecesInMonth, 6, RoundingMode::HalfUp), 2)
+            : '0.00';
 
         $availableMonths = FactoryExpense::select('period_month')
             ->distinct()
@@ -46,8 +56,12 @@ class FactoryExpenseController extends Controller
             'selectedMonth' => $selectedMonth,
             'availableMonths' => $availableMonths,
             'totalAmount' => $totalAmount,
+            'sharedAmount' => $sharedAmount,
+            'lotSpecificAmount' => $lotSpecificAmount,
             'allocatedAmount' => $allocatedAmount,
             'unallocatedAmount' => $unallocatedAmount,
+            'activePiecesInMonth' => $activePiecesInMonth,
+            'sharedPerPiece' => $sharedPerPiece,
             'categories' => self::categories(),
         ]);
     }
@@ -115,13 +129,13 @@ class FactoryExpenseController extends Controller
     public static function categories(): array
     {
         return [
-            'rent' => 'Factory Rent',
-            'electric_bill' => 'Electricity Bill',
-            'gas_bill' => 'Gas Bill',
-            'water_bill' => 'Water Bill',
-            'salary' => 'Salaried Staff',
-            'maintenance' => 'Repairs & Maintenance',
-            'other' => 'Other Overhead',
+            'rent' => 'কারখানা ভাড়া · Factory Rent',
+            'electric_bill' => 'বিদ্যুৎ বিল · Electricity Bill',
+            'gas_bill' => 'গ্যাস বিল · Gas Bill',
+            'water_bill' => 'পানি বিল · Water Bill',
+            'salary' => 'মাসিক বেতন · Staff Salary',
+            'maintenance' => 'মেরামত ও যন্ত্রপাতি · Maintenance',
+            'other' => 'অন্যান্য খরচ · Other',
         ];
     }
 }

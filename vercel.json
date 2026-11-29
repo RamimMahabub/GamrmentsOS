@@ -10,11 +10,13 @@
             "config": { "distDir": "public/build" }
         },
         { "src": "public/favicon.ico", "use": "@vercel/static" },
-        { "src": "public/robots.txt", "use": "@vercel/static" }
+        { "src": "public/robots.txt", "use": "@vercel/static" },
+        { "src": "public/images/**", "use": "@vercel/static" }
     ],
     "routes": [
         { "src": "/build/(.*)", "dest": "/$1" },
         { "src": "/(favicon\\.ico|robots\\.txt)", "dest": "/public/$1" },
+        { "src": "/images/(.*)", "dest": "/public/images/$1" },
         { "src": "/(.*)", "dest": "/public/index.php" }
     ],
     "env": {

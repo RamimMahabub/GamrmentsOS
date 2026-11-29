@@ -15,7 +15,7 @@
                 <a class="btn btn-secondary btn-xs" href="{{ route('lots.show', $lot) }}">
                     লট ট্রেস · Lot Trace &nearr;
                 </a>
-                <a class="btn btn-primary btn-xs" href="{{ route('cutting.body.create') }}">
+                <a class="btn btn-primary btn-xs" href="{{ $lot->isUnderpants() ? route('cutting.cutting.create') : route('cutting.body.create') }}">
                     <x-icon name="scissors" class="h-3.5 w-3.5"/>
                     কাটিংয়ে পাঠান · Send to Cutting
                 </a>

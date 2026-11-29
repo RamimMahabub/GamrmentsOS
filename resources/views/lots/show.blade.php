@@ -172,6 +172,250 @@
     </div>
 @endif
 
+@php
+    $packingRows = $lot->packingRows;
+    $packedPiecesInt = (int) $packingRows->sum('total_pieces');
+    $packedPackets = (int) $packingRows->sum('packets');
+    $packingRejects = (int) $packingRows->sum('rejected_pieces');
+    $fmtDoz = static function (int $pcs): string {
+        if ($pcs <= 0) {
+            return '0 doz';
+        }
+        $doz = intdiv($pcs, 12);
+        $rem = $pcs % 12;
+
+        return $rem > 0 ? number_format($doz).' doz + '.$rem.' pc' : number_format($doz).' doz';
+    };
+    $normColor = static fn ($val): string => ($t = trim((string) $val)) !== '' ? mb_strtolower($t) : '—';
+    $normSize = static fn ($val): string => ($t = trim((string) $val)) !== '' ? mb_strtoupper($t) : '—';
+    $normDia = static fn ($val): string => ($t = trim((string) $val)) !== '' ? $t : '—';
+
+    $byColor = $packingRows->groupBy(fn ($r) => $normColor($r->color))->map(fn ($g, $key) => [
+        'label' => $key,
+        'pieces' => (int) $g->sum('total_pieces'),
+        'packets' => (int) $g->sum('packets'),
+    ]);
+    $bySize = $packingRows->groupBy(fn ($r) => $normSize($r->size))->map(fn ($g, $key) => [
+        'label' => $key,
+        'pieces' => (int) $g->sum('total_pieces'),
+        'packets' => (int) $g->sum('packets'),
+    ]);
+    $byDia = $packingRows->groupBy(fn ($r) => $normDia($r->dia))->sortKeys()->map(fn ($g, $key) => [
+        'label' => $key,
+        'pieces' => (int) $g->sum('total_pieces'),
+        'packets' => (int) $g->sum('packets'),
+    ]);
+    $byCombo = $packingRows->groupBy(fn ($r) => $normColor($r->color).'|'.$normDia($r->dia).'|'.$normSize($r->size))->map(fn ($g) => [
+        'color' => $normColor($g->first()->color),
+        'dia' => $normDia($g->first()->dia),
+        'size' => $normSize($g->first()->size),
+        'pieces' => (int) $g->sum('total_pieces'),
+        'packets' => (int) $g->sum('packets'),
+        'rejected' => (int) $g->sum('rejected_pieces'),
+        'entries' => $g->count(),
+    ])->sortBy(fn ($c) => $c['color'].'|'.str_pad((string) $c['dia'], 5, '0', STR_PAD_LEFT).'|'.$c['size'])->values();
+@endphp
+
+<section class="panel mb-6 overflow-hidden" id="packing-section">
+    <div class="panel-head bg-canvas/40">
+        <div>
+            <h2>প্যাকিং ও তৈরি মাল · Packing & Finished Goods</h2>
+            <span class="hint">রঙ, ডায়া ও সাইজ অনুযায়ী মোট প্যাকিং হিসাব · Poly bag, stickers &amp; packets (6 pcs/pkt)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a class="btn btn-secondary text-xs" href="{{ route('lots.packing-materials.index', ['lot_id' => $lot->id]) }}">
+                <x-icon name="package" class="h-3.5 w-3.5 mr-1 inline text-muted"/>লট সামগ্রী · Lot Materials
+            </a>
+            @if($packingRows->isNotEmpty())
+                <a class="btn btn-primary text-xs" href="{{ route('packing-jobs.create') }}">+ নতুন প্যাকিং · Record Packing</a>
+            @endif
+        </div>
+    </div>
+
+    @if($packingRows->isEmpty())
+        <div class="p-8 text-center text-muted">
+            এই লটের এখনো কোনো প্যাকিং এন্ট্রি হয়নি · No packing operations recorded for this lot yet.
+            <div class="mt-3">
+                <a class="btn btn-secondary text-xs" href="{{ route('packing-jobs.create') }}">প্যাকিংয়ে যান · Go to Packing &rarr;</a>
+            </div>
+        </div>
+    @else
+        {{-- Top 4 Summary Cards --}}
+        <div class="grid gap-3 p-5 grid-cols-2 sm:grid-cols-4 border-b border-line bg-[#fafafc]">
+            <div class="rounded-xl border border-line bg-surface p-4">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">মোট প্যাকিং · Packed Pieces</span>
+                <div class="text-xl font-extrabold text-ink mt-1 tabular-nums">
+                    {{ number_format($packedPiecesInt) }} <span class="text-xs font-normal text-muted">pcs</span>
+                </div>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-4">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">মোট ডজন · Total Dozens</span>
+                <div class="text-xl font-extrabold text-ink mt-1 tabular-nums">
+                    {{ $fmtDoz($packedPiecesInt) }}
+                </div>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-4">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">মোট প্যাকেট · Packets (6 pcs)</span>
+                <div class="text-xl font-extrabold text-accent mt-1 tabular-nums">
+                    {{ number_format($packedPackets) }} <span class="text-xs font-normal text-muted">pkts</span>
+                </div>
+            </div>
+            <div class="rounded-xl border border-line bg-surface p-4">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">বাতিল · Rejects / Damage</span>
+                <div class="text-xl font-extrabold text-rose-700 mt-1 tabular-nums">
+                    {{ number_format($packingRejects) }} <span class="text-xs font-normal text-muted">pcs</span>
+                </div>
+            </div>
+        </div>
+
+        {{-- Color, Size & DIA Totals Overview --}}
+        <div class="grid gap-4 p-5 md:grid-cols-3 border-b border-line bg-surface">
+            {{-- By Color --}}
+            <div class="rounded-xl border border-line bg-canvas/40 p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-ink">রঙ অনুযায়ী মোট · By Color</h3>
+                    <span class="pill text-[10px]">{{ $byColor->count() }} রঙ</span>
+                </div>
+                <div class="space-y-2">
+                    @foreach($byColor as $colorName => $info)
+                        <div class="flex items-center justify-between gap-2 rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs">
+                            <span class="font-bold text-ink capitalize">{{ $colorName }}</span>
+                            <div class="text-right tabular-nums">
+                                <div class="font-bold text-ink">{{ $fmtDoz($info['pieces']) }} <span class="font-normal text-muted">({{ number_format($info['pieces']) }} pcs)</span></div>
+                                <div class="text-[11px] text-accent font-semibold">{{ number_format($info['packets']) }} pkts</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- By Size --}}
+            <div class="rounded-xl border border-line bg-canvas/40 p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-ink">সাইজ অনুযায়ী মোট · By Size</h3>
+                    <span class="pill text-[10px]">{{ $bySize->count() }} সাইজ</span>
+                </div>
+                <div class="space-y-2">
+                    @foreach($bySize as $sizeName => $info)
+                        <div class="flex items-center justify-between gap-2 rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs">
+                            <span class="font-bold uppercase bg-raised px-2 py-0.5 rounded text-ink">{{ $sizeName }}</span>
+                            <div class="text-right tabular-nums">
+                                <div class="font-bold text-ink">{{ $fmtDoz($info['pieces']) }} <span class="font-normal text-muted">({{ number_format($info['pieces']) }} pcs)</span></div>
+                                <div class="text-[11px] text-accent font-semibold">{{ number_format($info['packets']) }} pkts</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- By DIA --}}
+            <div class="rounded-xl border border-line bg-canvas/40 p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-ink">ডায়া অনুযায়ী মোট · By DIA</h3>
+                    <span class="pill text-[10px]">{{ $byDia->count() }} ডায়া</span>
+                </div>
+                <div class="space-y-2">
+                    @foreach($byDia as $diaVal => $info)
+                        <div class="flex items-center justify-between gap-2 rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs">
+                            <span class="pill font-mono font-bold text-xs">DIA {{ $diaVal }}</span>
+                            <div class="text-right tabular-nums">
+                                <div class="font-bold text-ink">{{ $fmtDoz($info['pieces']) }} <span class="font-normal text-muted">({{ number_format($info['pieces']) }} pcs)</span></div>
+                                <div class="text-[11px] text-accent font-semibold">{{ number_format($info['packets']) }} pkts</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        {{-- Grouped Color x DIA x Size Matrix --}}
+        <div class="border-b border-line">
+            <div class="px-5 py-2.5 bg-canvas/40 border-b border-line flex items-center justify-between">
+                <span class="text-xs font-bold text-ink">রঙ, ডায়া ও সাইজ সংক্ষিপ্ত হিসাব · Summary by Color, DIA &amp; Size</span>
+                <span class="hint">{{ $byCombo->count() }} গ্রুপ</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-raised/80 text-ink">
+                            <th class="border border-line px-3 py-2 text-left font-semibold">রঙ · Color</th>
+                            <th class="border border-line px-3 py-2 text-left font-semibold">ডায়া · DIA</th>
+                            <th class="border border-line px-3 py-2 text-left font-semibold">সাইজ · Size</th>
+                            <th class="border border-line px-3 py-2 text-right font-semibold">ডজন · Dozens</th>
+                            <th class="border border-line px-3 py-2 text-right font-semibold">মোট পিস · Pieces</th>
+                            <th class="border border-line px-3 py-2 text-right font-semibold">প্যাকেট · Packets</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($byCombo as $combo)
+                            <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
+                                <td class="border border-line px-3 py-2 font-semibold capitalize">{{ $combo['color'] }}</td>
+                                <td class="border border-line px-3 py-2"><span class="pill font-mono text-xs">DIA {{ $combo['dia'] }}</span></td>
+                                <td class="border border-line px-3 py-2"><span class="font-bold text-xs uppercase bg-raised px-2 py-0.5 rounded">{{ $combo['size'] }}</span></td>
+                                <td class="border border-line px-3 py-2 text-right font-semibold tabular-nums">{{ $fmtDoz($combo['pieces']) }}</td>
+                                <td class="border border-line px-3 py-2 text-right font-bold tabular-nums">{{ number_format($combo['pieces']) }} pcs</td>
+                                <td class="border border-line px-3 py-2 text-right font-semibold text-accent tabular-nums">{{ number_format($combo['packets']) }} pkts</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-raised/90 font-bold text-ink">
+                            <td colspan="3" class="border border-line px-3 py-2.5 text-right">সর্বমোট · Total</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ $fmtDoz($packedPiecesInt) }}</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums">{{ number_format($packedPiecesInt) }} pcs</td>
+                            <td class="border border-line px-3 py-2.5 text-right tabular-nums text-accent">{{ number_format($packedPackets) }} pkts</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        {{-- Expandable Detailed Packing Log --}}
+        <details class="bg-surface">
+            <summary class="cursor-pointer select-none px-5 py-3 text-xs font-semibold text-muted hover:text-ink flex items-center justify-between">
+                <span>বিস্তারিত প্যাকিং এন্ট্রি দেখুন · Detailed Packing Entries ({{ $packingRows->count() }} rows)</span>
+                <span class="text-accent">দেখতে ক্লিক করুন &darr;</span>
+            </summary>
+            <div class="table-wrap border-t border-line">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>তারিখ · Date</th>
+                            <th>রঙ · Color</th>
+                            <th>ডায়া · DIA</th>
+                            <th>সাইজ · Size</th>
+                            <th>কর্মী · Operator</th>
+                            <th class="number">প্যাকেট · Packets</th>
+                            <th class="number">ডজন + পিস · Doz + Pcs</th>
+                            <th class="number font-bold">মোট পিস · Total Pcs</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($packingRows->sortByDesc(fn($r) => $r->job?->packing_date?->timestamp ?? 0) as $row)
+                            <tr>
+                                <td>{{ $row->job?->packing_date?->format('d/m/y') ?? '—' }}</td>
+                                <td><strong>{{ $row->color }}</strong></td>
+                                <td><span class="pill">DIA {{ $row->dia }}</span></td>
+                                <td><span class="font-bold text-xs uppercase bg-[#eee] px-2 py-0.5 rounded">{{ $row->size ?: '—' }}</span></td>
+                                <td>{{ $row->job?->staff?->name ?? '—' }}</td>
+                                <td class="number font-semibold text-accent">{{ number_format($row->packets) }} pkts</td>
+                                <td class="number">{{ (int)$row->dozens }} doz {{ $row->pieces ? '+ '.$row->pieces.' pcs' : '' }}</td>
+                                <td class="number font-bold">{{ number_format($row->total_pieces) }} pcs</td>
+                                <td>
+                                    @if($row->job)
+                                        <a class="link text-xs" href="{{ route('packing-jobs.show', $row->job) }}">View job &nearr;</a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    @endif
+</section>
+
 @if($lot->fabric_source === 'market_purchase')
     @php $marketTracksRolls = $lot->tracksRollWeights(); @endphp
     <div class="mb-6 panel" id="market-rolls-section">
@@ -556,104 +800,6 @@
                             <td>
                                 @if($row->job)
                                     <a class="link text-xs" href="{{ route('sewing-jobs.show', $row->job) }}">View job &nearr;</a>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-</section>
-
-<section class="panel mb-6" id="packing-section">
-    <div class="panel-head">
-        <div>
-            <h2>Packing & Finished Goods</h2>
-            <span class="hint">Poly bag, stickers, packets (6 pcs/pkt), and cartons</span>
-        </div>
-        <div class="flex items-center gap-2">
-            <a class="btn btn-secondary text-xs" href="{{ route('lots.packing-materials.index', ['lot_id' => $lot->id]) }}">
-                <x-icon name="package" class="h-3.5 w-3.5 mr-1 inline text-muted"/>Configure Packaging Materials
-            </a>
-            @if($lot->packingRows->isNotEmpty())
-                <a class="btn btn-secondary text-xs" href="{{ route('packing-jobs.create') }}">+ Record packing</a>
-            @endif
-        </div>
-    </div>
-
-    @php
-        $packingRows = $lot->packingRows;
-        $packedPieces = (string) $packingRows->sum('total_pieces');
-        $packedPackets = $packingRows->sum('packets');
-        $packedDozens = \App\Support\Decimal::scale(\App\Support\Decimal::sum($packingRows->pluck('dozens')));
-        $packingRejects = $packingRows->sum('rejected_pieces');
-    @endphp
-
-    @if($packingRows->isEmpty())
-        <div class="p-10 text-center text-muted">
-            No packing operations recorded for this lot yet.
-            <div class="mt-3">
-                <a class="btn btn-secondary text-xs" href="{{ route('packing-jobs.create') }}">Go to Packing &rarr;</a>
-            </div>
-        </div>
-    @else
-        <div class="grid gap-3 p-6 grid-cols-2 sm:grid-cols-4 border-b border-line bg-[#fafafc]">
-            <div class="rounded-xl border border-line bg-surface p-4">
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">Packed Pieces</span>
-                <div class="text-xl font-bold text-ink mt-1">
-                    {{ \App\Support\Decimal::display($packedPieces, 0, true) }} <span class="text-xs font-normal text-muted">pcs</span>
-                </div>
-            </div>
-            <div class="rounded-xl border border-line bg-surface p-4">
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">Packets (6 pcs/pkt)</span>
-                <div class="text-xl font-bold text-accent mt-1">
-                    {{ number_format($packedPackets) }} <span class="text-xs font-normal text-muted">pkts</span>
-                </div>
-            </div>
-            <div class="rounded-xl border border-line bg-surface p-4">
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">Dozens</span>
-                <div class="text-xl font-bold text-ink mt-1">
-                    {{ $packedDozens }} <span class="text-xs font-normal text-muted">doz</span>
-                </div>
-            </div>
-            <div class="rounded-xl border border-line bg-surface p-4">
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-muted">Rejects / Damage</span>
-                <div class="text-xl font-bold text-rose-700 mt-1">
-                    {{ number_format($packingRejects) }} <span class="text-xs font-normal text-muted">pcs</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Color</th>
-                        <th>DIA</th>
-                        <th>Size</th>
-                        <th>Operator</th>
-                        <th class="number">Packets</th>
-                        <th class="number">Dozens + Pcs</th>
-                        <th class="number font-bold">Total Pcs</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($packingRows->sortByDesc(fn($r) => $r->job?->packing_date?->timestamp ?? 0) as $row)
-                        <tr>
-                            <td>{{ $row->job?->packing_date?->format('d/m/y') ?? '—' }}</td>
-                            <td><strong>{{ $row->color }}</strong></td>
-                            <td><span class="pill">DIA {{ $row->dia }}</span></td>
-                            <td><span class="font-bold text-xs uppercase bg-[#eee] px-2 py-0.5 rounded">{{ $row->size ?: '—' }}</span></td>
-                            <td>{{ $row->job?->staff?->name ?? '—' }}</td>
-                            <td class="number font-semibold text-accent">{{ number_format($row->packets) }} pkts</td>
-                            <td class="number">{{ (int)$row->dozens }} doz {{ $row->pieces ? '+ '.$row->pieces.' pcs' : '' }}</td>
-                            <td class="number font-bold">{{ number_format($row->total_pieces) }} pcs</td>
-                            <td>
-                                @if($row->job)
-                                    <a class="link text-xs" href="{{ route('packing-jobs.show', $row->job) }}">View job &nearr;</a>
                                 @endif
                             </td>
                         </tr>

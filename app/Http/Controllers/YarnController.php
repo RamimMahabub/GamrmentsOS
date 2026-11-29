@@ -133,11 +133,15 @@ class YarnController extends Controller
     private function form(Yarn $yarn): View
     {
         $unit = Setting::getValue('default_weight_unit', 'lb');
+        $yarnDate = $yarn->yarn_date?->toDateString()
+            ?? ($yarn->exists ? $yarn->movements()->where('type', 'purchase')->orderBy('id')->value('movement_date')?->toDateString() : null)
+            ?? $yarn->created_at?->toDateString()
+            ?? now()->toDateString();
         $form = ['priceKg' => old('price_per_kg', $yarn->price_per_kg ?? '0'), 'unit' => old('price_unit', $yarn->price_unit ?? $unit),
             'bagKg' => old('bag_size_kg', $yarn->bag_size_kg ?? ''), 'bagUnit' => old('bag_size_unit', $yarn->bag_size_unit ?? $unit),
             'kg' => old('initial_kg', '0'), 'weightUnit' => $unit];
 
-        return view('yarns.form', compact('yarn', 'form'));
+        return view('yarns.form', compact('yarn', 'form', 'yarnDate'));
     }
 
     public function store(YarnRequest $request, YarnService $service): RedirectResponse

@@ -106,10 +106,14 @@ final class KnittingService
                 }
             }
             $selectedYarns = array_map(fn (int $id): Yarn => $yarns[$id], $selected);
+            $productType = $data['product_type'] ?? ($lot?->product_type ?? 'sando');
             if ($lot) {
                 $this->lots->rename($lot, $selectedYarns, $data['entry_date']);
+                if (! empty($data['product_type']) && $lot->product_type !== $data['product_type'] && ! $lot->cuttingRows()->exists()) {
+                    $lot->update(['product_type' => $data['product_type']]);
+                }
             } else {
-                $lot = $this->lots->create($selectedYarns, $data['entry_date']);
+                $lot = $this->lots->create($selectedYarns, $data['entry_date'], $productType);
             }
             $job->fill(['lot_id' => $lot->id, 'company_id' => $data['company_id'], 'entry_date' => $data['entry_date'], 'delivery_date' => $data['delivery_date'] ?? null, 'input_unit' => $data['input_unit'], 'rate_per_kg' => $data['rate_per_kg'] ?? null, 'notes' => $data['notes'] ?? null]);
             $job->save();

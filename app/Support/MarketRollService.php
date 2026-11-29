@@ -19,6 +19,7 @@ class MarketRollService
     public function generateLotNumber(string $productType, string $date): string
     {
         $prefix = match ($productType) {
+            'sando' => 'SN',
             'boxer' => 'BX',
             'underwear' => 'UW',
             default => 'UP',

@@ -18,7 +18,7 @@
                        required 
                        autofocus 
                        autocomplete="username"
-                       placeholder="e.g. owner@garmentos.test"
+                       placeholder="Enter your login ID or email"
                        class="block w-full text-sm" />
             </div>
             <x-input-error :messages="$errors->get('email')" class="mt-2 text-rose-400" />
@@ -70,7 +70,7 @@
         </div>
 
         <button type="submit" class="btn btn-primary w-full shadow-lg shadow-[#d5ff27]/15 hover:shadow-[#d5ff27]/25 font-semibold text-sm h-11 tracking-wide">
-            <span>{{ __('Sign In to GarmentOS') }}</span>
+            <span>{{ __('Sign In to ' . config('brand.name')) }}</span>
             <x-icon name="arrow" class="h-4 w-4 transition-transform group-hover:translate-x-0.5"/>
         </button>
 

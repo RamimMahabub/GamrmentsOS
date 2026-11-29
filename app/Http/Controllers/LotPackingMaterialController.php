@@ -25,8 +25,8 @@ class LotPackingMaterialController extends Controller
             ->orderBy('name')
             ->get();
 
-        $selectedLotId = $request->query('lot_id', $lots->first()?->id);
-        $activeLot = $selectedLotId ? $lots->firstWhere('id', (int) $selectedLotId) : $lots->first();
+        $selectedLotId = $request->query('lot_id');
+        $activeLot = $selectedLotId ? $lots->firstWhere('id', (int) $selectedLotId) : null;
 
         return view('packing.materials.lots', [
             'lots' => $lots,

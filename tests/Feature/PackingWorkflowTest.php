@@ -375,4 +375,25 @@ class PackingWorkflowTest extends TestCase
 
         $this->assertEquals('250.000', app(PackingStockLedger::class)->balance($box));
     }
+
+    public function test_saving_packing_without_lot_materials_redirects_to_lot_materials_with_bilingual_message(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->post(route('packing-jobs.store'), [
+                'packing_date' => '2026-11-05',
+                'staff_id' => $this->staff->id,
+                'rows' => [
+                    [
+                        'group_key' => $this->groupKey,
+                        'size' => '5XL',
+                        'dozens' => 1,
+                        'pieces' => 0,
+                        'rejected_pieces' => 0,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('lots.packing-materials.index'))
+            ->assertSessionHasErrors('materials');
+    }
 }

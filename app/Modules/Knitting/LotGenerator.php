@@ -44,9 +44,9 @@ final class LotGenerator
     /**
      * @param  Yarn|array<int, Yarn>  $yarns
      */
-    public function create(Yarn|array $yarns, string $date): Lot
+    public function create(Yarn|array $yarns, string $date, string $productType = 'sando'): Lot
     {
-        return DB::transaction(function () use ($yarns, $date): Lot {
+        return DB::transaction(function () use ($yarns, $date, $productType): Lot {
             $base = $this->base($yarns, $date);
             DB::table('lot_sequences')->insertOrIgnore(['base' => $base, 'next_suffix' => 1, 'created_at' => now(), 'updated_at' => now(), 'created_by' => auth()->id(), 'updated_by' => auth()->id()]);
             $sequence = LotSequence::where('base', $base)->lockForUpdate()->firstOrFail();
@@ -56,7 +56,12 @@ final class LotGenerator
             } while (Lot::withTrashed()->where('lot_number', $number)->exists());
             $sequence->save();
 
-            return Lot::create(['lot_number' => $number, 'lot_date' => $date, 'current_stage' => 'knitting']);
+            return Lot::create([
+                'lot_number' => $number,
+                'product_type' => $productType,
+                'lot_date' => $date,
+                'current_stage' => 'knitting',
+            ]);
         }, 5);
     }
 

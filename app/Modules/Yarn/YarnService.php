@@ -16,6 +16,9 @@ final class YarnService
         return DB::transaction(function () use ($data, $yarn): Yarn {
             $yarn = $yarn ? Yarn::lockForUpdate()->findOrFail($yarn->id) : new Yarn;
             $yarn->fill(collect($data)->only(['name', 'yarn_type', 'country_of_origin', 'price_per_kg', 'price_unit', 'bag_size_kg', 'bag_size_unit'])->all());
+            if (! empty($data['movement_date'])) {
+                $yarn->yarn_date = $data['movement_date'];
+            }
             $yarn->save();
             if ($yarn->wasRecentlyCreated && D::of($data['initial_kg'] ?? '0')->isPositive()) {
                 $this->ledger->write($yarn, 'purchase', $data['initial_kg'], $data['movement_date'], price: $yarn->price_per_kg, note: 'Opening purchase');

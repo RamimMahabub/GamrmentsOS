@@ -39,7 +39,7 @@ class CreateOwner extends Command
             $user->forceFill(['created_by' => $user->id, 'updated_by' => $user->id])->save();
             Setting::putValue('default_weight_unit', 'lb');
             Setting::putValue('dia_presets', [32, 34, 36, 40]);
-            Setting::putValue('currency_label', 'BDT');
+            Setting::putValue('currency_label', '৳');
         });
         $this->info('Owner created. Sign in with your email and password.');
 

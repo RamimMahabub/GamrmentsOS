@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-heading :title="($job->exists ? 'Edit' : 'Record').' Packing Run'" subtitle="Inspect, fold, apply stickers, poly bag, and pack into 6-pc packets.">
-            <a class="btn btn-secondary" href="{{ route('packing-jobs.index') }}">Back</a>
+        <x-page-heading :title="$job->exists ? 'প্যাকিং এডিট · Edit Packing' : 'নতুন প্যাকিং · Add Packing'" subtitle="আয়রন ও কিউসি থেকে পাওয়া পিস বাছাই করে ৬-পিস প্যাকেট হিসাব লিখুন · Pack finished pieces into 6-pc packets.">
+            <a class="btn btn-secondary" href="{{ route('packing-jobs.index') }}">পিছনে · Back</a>
         </x-page-heading>
     </x-slot>
 
@@ -39,55 +39,52 @@
         <!-- Meta Header: Date, Staff, Notes -->
         <section class="panel grid gap-5 p-6 sm:grid-cols-3">
             <label class="field">
-                <span>Date</span>
+                <span>তারিখ · Date</span>
                 <input type="date" required name="packing_date" value="{{ old('packing_date', $job->packing_date?->toDateString() ?? now()->toDateString()) }}">
             </label>
             <label class="field">
-                <span>Operator / Staff</span>
+                <span>অপারেটর · Operator / Staff</span>
                 <select required name="staff_id">
-                    <option value="">Choose active staff</option>
+                    <option value="">স্টাফ বাছাই করুন · Choose staff</option>
                     @foreach($staffs as $staff)
                         <option value="{{ $staff->id }}" @selected(old('staff_id', $job->staff_id) == $staff->id)>{{ $staff->name }}</option>
                     @endforeach
                 </select>
             </label>
             <label class="field">
-                <span>Notes</span>
-                <textarea name="notes" placeholder="Optional packaging notes...">{{ old('notes', $job->notes) }}</textarea>
+                <span>নোট · Notes</span>
+                <textarea name="notes" placeholder="ঐচ্ছিক নোট লিখুন · Optional notes...">{{ old('notes', $job->notes) }}</textarea>
             </label>
         </section>
 
-        <!-- Lot Packaging Material Configuration -->
-        <section class="panel p-5 bg-[#fafafa] border border-line rounded-xl" x-show="lotsMeta.length > 0">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <!-- Lot Packaging Material Configuration (Collapsible to keep screen clean) -->
+        <details class="panel bg-[#fafafa] border border-line rounded-xl overflow-hidden" x-show="lotsMeta.length > 0">
+            <summary class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 cursor-pointer select-none hover:bg-raised/40">
                 <div>
-                    <h3 class="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
+                    <h3 class="text-xs font-bold text-ink flex items-center gap-1.5">
                         <x-icon name="package" class="h-3.5 w-3.5 text-accent"/>
-                        Lot-Specific Packaging Materials
+                        লটের প্যাকিং সামগ্রী · Lot Packaging Materials <span class="font-normal text-muted">(দেখতে ক্লিক করুন · Optional)</span>
                     </h3>
-                    <p class="text-[11px] text-muted">Select the specific packaging materials used for each lot below. Once configured, selecting batches from the lot automatically requires these materials.</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <a href="{{ route('lots.packing-materials.index') }}" class="btn btn-secondary btn-xs font-semibold">
-                        <x-icon name="layers" class="h-3 w-3 mr-1 inline text-muted"/>Manage All Lots Materials &rarr;
-                    </a>
-                </div>
-            </div>
+                <a href="{{ route('lots.packing-materials.index') }}" class="btn btn-secondary btn-xs font-semibold" @click.stop>
+                    <x-icon name="layers" class="h-3 w-3 mr-1 inline text-muted"/>সামগ্রী সেটিংস · Manage &rarr;
+                </a>
+            </summary>
 
-            <div class="space-y-4">
+            <div class="space-y-3 p-5 pt-2 border-t border-line/60">
                 <template x-for="l in lotsMeta" :key="l.id">
                     <div class="p-3 bg-surface border border-line rounded-lg">
                         <div class="flex items-center justify-between mb-2">
                             <span class="font-mono font-bold text-xs text-ink flex items-center gap-2">
                                 <span class="h-2 w-2 rounded-full bg-accent"></span>
-                                Lot: <span x-text="l.lot_number"></span>
+                                লট · Lot: <span x-text="l.lot_number"></span>
                             </span>
-                            <span class="text-[10px] text-muted font-medium" x-text="(l.selected_material_ids?.length || 0) + ' materials assigned'"></span>
+                            <span class="text-[10px] text-muted font-medium" x-text="(l.selected_material_ids?.length || 0) + ' টি সামগ্রী বাছাইকৃত'"></span>
                         </div>
                         <template x-if="materials.length === 0">
                             <div class="p-3 rounded border border-dashed border-line text-xs text-muted flex items-center justify-between">
-                                <span>No packaging materials registered yet.</span>
-                                <a href="{{ route('packing-materials.create') }}" class="btn btn-secondary btn-xs font-semibold">+ Add Material</a>
+                                <span>কোনো প্যাকিং সামগ্রী যোগ করা হয়নি।</span>
+                                <a href="{{ route('packing-materials.create') }}" class="btn btn-secondary btn-xs font-semibold">+ সামগ্রী যোগ করুন · Add</a>
                             </div>
                         </template>
                         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2" x-show="materials.length > 0">
@@ -99,7 +96,7 @@
                                         <div class="text-[10px] text-muted">
                                             <span x-text="m.category.replace('_', ' ')"></span>
                                             <span x-show="m.size_code" x-text="' (' + m.size_code + ')'"></span>
-                                            · <span :class="Number(m.balance || 0) <= 0 ? 'text-rose-600 font-bold' : 'text-emerald-700'" x-text="m.balance + ' in stock'"></span>
+                                            · <span :class="Number(m.balance || 0) <= 0 ? 'text-rose-600 font-bold' : 'text-emerald-700'" x-text="m.balance + ' মজুদ'"></span>
                                         </div>
                                     </div>
                                 </label>
@@ -108,7 +105,7 @@
                     </div>
                 </template>
             </div>
-        </section>
+        </details>
 
         <!-- Packing Stage Panel -->
         <section class="panel sewing-stage-panel">
@@ -117,68 +114,68 @@
                     <x-icon name="package" class="h-6 w-6"/>
                 </div>
                 <div>
-                    <div class="sewing-eyebrow">Packing station</div>
-                    <h2>Batches ready for packing</h2>
-                    <p class="hint">Select batches, verify good pieces from QC Phase 2 / Iron, apply stickers &amp; poly bag, and pack into 6-pc packets.</p>
+                    <div class="sewing-eyebrow">প্যাকিং স্টেশন · Packing station</div>
+                    <h2>প্যাকিংয়ের জন্য প্রস্তুত ব্যাচ · Batches ready for packing</h2>
+                    <p class="hint">ব্যাচ বাছাই করে ডজন ও পিস লিখুন।</p>
                 </div>
             </div>
 
             <!-- Native GarmentsOS Live Overview KPIs -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 bg-[#f8f8fa] border-b border-line">
                 <div class="sewing-overview-kpi sewing-overview-kpi-primary">
-                    <span>Total to Pack</span>
+                    <span>মোট প্যাকিং · Total to Pack</span>
                     <strong x-text="totalPackedPieces.toLocaleString() + ' pcs'">0 pcs</strong>
-                    <small x-text="totalPackets + ' pkts (6/pkt) · ' + totalDozens + ' doz'">0 pkts</small>
+                    <small x-text="totalPackets + ' প্যাকেট (৬/প্যাকেট) · ' + totalDozens + ' ডজন'">0 pkts</small>
                 </div>
                 <div class="sewing-overview-kpi">
-                    <span>Poly Bags (1/pc)</span>
+                    <span>পলি ব্যাগ · Poly Bags (1/pc)</span>
                     <strong x-text="totalPackedPieces.toLocaleString() + ' pcs'">0 pcs</strong>
-                    <small :class="Number(getMaterialStock('poly_bag')?.balance || 0) < totalPackedPieces ? 'text-rose-600 font-semibold' : 'text-emerald-700'" x-text="Number(getMaterialStock('poly_bag')?.balance || 0).toLocaleString() + ' in stock'"></small>
+                    <small :class="Number(getMaterialStock('poly_bag')?.balance || 0) < totalPackedPieces ? 'text-rose-600 font-semibold' : 'text-emerald-700'" x-text="Number(getMaterialStock('poly_bag')?.balance || 0).toLocaleString() + ' মজুদ · in stock'"></small>
                 </div>
                 <div class="sewing-overview-kpi">
-                    <span>Packet Bags (1/6pc)</span>
+                    <span>প্যাকেট ব্যাগ · Packet Bags (1/6pc)</span>
                     <strong class="text-accent" x-text="totalPacketMaterials.toLocaleString() + ' pkts'">0 pkts</strong>
-                    <small :class="Number(getMaterialStock('packet_material')?.balance || 0) < totalPacketMaterials ? 'text-rose-600 font-semibold' : 'text-emerald-700'" x-text="Number(getMaterialStock('packet_material')?.balance || 0).toLocaleString() + ' in stock'"></small>
+                    <small :class="Number(getMaterialStock('packet_material')?.balance || 0) < totalPacketMaterials ? 'text-rose-600 font-semibold' : 'text-emerald-700'" x-text="Number(getMaterialStock('packet_material')?.balance || 0).toLocaleString() + ' মজুদ · in stock'"></small>
                 </div>
                 <div class="sewing-overview-kpi">
-                    <span>Size Stickers (1/pc)</span>
+                    <span>সাইজ স্টিকার · Size Stickers (1/pc)</span>
                     <strong x-text="totalPackedPieces.toLocaleString() + ' pcs'">0 pcs</strong>
-                    <small class="truncate" x-text="Object.keys(sizeBreakdown).map(s => s + ': ' + sizeBreakdown[s]).join(', ') || 'Auto-matched to DIA'"></small>
+                    <small class="truncate" x-text="Object.keys(sizeBreakdown).map(s => s + ': ' + sizeBreakdown[s]).join(', ') || 'ডায়া অনুযায়ী অটো সাইজ'"></small>
                 </div>
             </div>
 
             <!-- Filters Bar -->
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 bg-[#fafafc]">
                 <div class="flex flex-wrap items-center gap-2.5">
-                    <input type="search" class="text-xs py-1.5 px-3 rounded-xl border border-line bg-surface focus:border-accent w-44 sm:w-52" placeholder="Search lot, color, DIA..." x-model="search">
+                    <input type="search" class="text-xs py-1.5 px-3 rounded-xl border border-line bg-surface focus:border-accent w-44 sm:w-52" placeholder="খুঁজুন (লট, রঙ, ডায়া)..." x-model="search">
                     <select class="text-xs font-semibold py-1.5 pl-3 pr-8 rounded-xl border border-line bg-surface text-ink focus:border-accent cursor-pointer min-w-[7.5rem]" x-model="lotFilter">
-                        <option value="">All lots</option>
+                        <option value="">সব লট · All lots</option>
                         <template x-for="l in lots" :key="l">
                             <option :value="l" x-text="l"></option>
                         </template>
                     </select>
                     <select class="text-xs font-semibold py-1.5 pl-3 pr-8 rounded-xl border border-line bg-surface text-ink focus:border-accent cursor-pointer min-w-[6.5rem]" x-model="diaFilter">
-                        <option value="">All DIA</option>
+                        <option value="">সব ডায়া · All DIA</option>
                         <template x-for="d in dias" :key="d">
                             <option :value="d" x-text="'DIA ' + d"></option>
                         </template>
                     </select>
                     <select class="text-xs font-semibold py-1.5 pl-3 pr-8 rounded-xl border border-line bg-surface text-ink focus:border-accent cursor-pointer min-w-[7.5rem]" x-model="colorFilter">
-                        <option value="">All colors</option>
+                        <option value="">সব রঙ · All colors</option>
                         <template x-for="c in colors" :key="c">
                             <option :value="c" x-text="c"></option>
                         </template>
                     </select>
-                    <button type="button" x-show="search || lotFilter || diaFilter || colorFilter" @click="search = ''; lotFilter = ''; diaFilter = ''; colorFilter = '';" class="text-xs text-muted hover:text-accent font-medium px-1">Clear filters</button>
+                    <button type="button" x-show="search || lotFilter || diaFilter || colorFilter" @click="search = ''; lotFilter = ''; diaFilter = ''; colorFilter = '';" class="text-xs text-muted hover:text-accent font-medium px-1">মুছুন · Clear</button>
                 </div>
                 <div class="flex items-center gap-4">
                     <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer text-ink">
                         <input type="checkbox" class="sewing-row-checkbox" :checked="allSelected(filteredAvailable)" x-effect="$el.indeterminate = partiallySelected(filteredAvailable)" :disabled="!filteredAvailable.length" @change="toggleAll(filteredAvailable, $event.target.checked)">
-                        Select all visible
+                        সব বাছাই করুন · Select all
                     </label>
                     <div class="text-xs text-muted font-medium">
-                        <span x-text="filteredAvailable.length"></span> of <span x-text="available.length"></span> batches
-                        <span x-show="rows.length" class="ml-1 text-accent font-semibold" x-text="'(' + rows.length + ' selected)'"></span>
+                        <span x-text="filteredAvailable.length"></span> / <span x-text="available.length"></span> ব্যাচ
+                        <span x-show="rows.length" class="ml-1 text-accent font-semibold" x-text="'(' + rows.length + ' বাছাইকৃত)'"></span>
                     </div>
                 </div>
             </div>
@@ -205,13 +202,13 @@
                                                 <input type="checkbox" class="sewing-row-checkbox" style="width: 1.15rem !important; height: 1.15rem !important; min-width: 1.15rem !important; max-width: 1.15rem !important; display: block; margin: 0 auto;" :checked="allSelected(group.rows)" x-effect="$el.indeterminate = partiallySelected(group.rows)" @change="toggleAll(group.rows, $event.target.checked)">
                                             </label>
                                         </th>
-                                        <th>Batch</th>
-                                        <th>DIA</th>
-                                        <th style="text-align: center;">Size</th>
-                                        <th class="number">Available<br><small>from Iron/QC</small></th>
-                                        <th class="number" style="text-align: center;">Quantity to Pack<br><small>Dozen + Pieces</small></th>
-                                        <th class="number">Total Pieces</th>
-                                        <th class="number">Packets<br><small>6 pcs/pkt</small></th>
+                                        <th>ব্যাচ · Batch</th>
+                                        <th>ডায়া · DIA</th>
+                                        <th style="text-align: center;">সাইজ · Size</th>
+                                        <th class="number">আছে · Available<br><small>আয়রন/কিউসি থেকে</small></th>
+                                        <th class="number" style="text-align: center;">প্যাকিং পরিমাণ · Quantity<br><small>ডজন + পিস</small></th>
+                                        <th class="number">মোট পিস · Pieces</th>
+                                        <th class="number">প্যাকেট · Packets<br><small>৬ পিস/প্যাকেট</small></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -248,12 +245,12 @@
                                             <td class="number">
                                                 <template x-if="selected(batch)">
                                                     <div class="sewing-compact-quantity">
-                                                        <label><span>Dozen</span><input class="sewing-stage-quantity-input" type="number" required min="0" step="1" :name="`rows[${rowIndex(batch)}][dozens]`" x-model.number="selectedRow(batch).dozens" placeholder="0" aria-label="Packed dozen"></label>
+                                                        <label><span>ডজন · Doz</span><input class="sewing-stage-quantity-input" type="number" required min="0" step="1" :name="`rows[${rowIndex(batch)}][dozens]`" x-model.number="selectedRow(batch).dozens" placeholder="0" aria-label="Packed dozen"></label>
                                                         <b>+</b>
-                                                        <label><span>Pieces</span><input class="sewing-stage-quantity-input" type="number" required min="0" max="11" step="1" :name="`rows[${rowIndex(batch)}][pieces]`" x-model.number="selectedRow(batch).pieces" placeholder="0" aria-label="Packed pieces"></label>
+                                                        <label><span>পিস · Pcs</span><input class="sewing-stage-quantity-input" type="number" required min="0" max="11" step="1" :name="`rows[${rowIndex(batch)}][pieces]`" x-model.number="selectedRow(batch).pieces" placeholder="0" aria-label="Packed pieces"></label>
                                                     </div>
                                                 </template>
-                                                <span x-show="!selected(batch)" class="hint">Select batch</span>
+                                                <span x-show="!selected(batch)" class="hint">বাছাই করুন · Select</span>
                                             </td>
                                             <td class="number font-bold">
                                                 <template x-if="selected(batch)">
@@ -301,9 +298,9 @@
                         </span>
                     </div>
                     <div class="flex items-center gap-3">
-                        <a class="btn btn-secondary" href="{{ route('packing-jobs.index') }}">Cancel</a>
+                        <a class="btn btn-secondary" href="{{ route('packing-jobs.index') }}">বাতিল · Cancel</a>
                         <button class="btn btn-primary" :disabled="!rows.length || totalPackedPieces === 0 || hasMaterialShortage">
-                            {{ $job->exists ? 'Update Packing Job' : 'Complete & Save Packing' }}
+                            {{ $job->exists ? 'আপডেট করুন · Update Packing' : 'সেভ করুন · Save Packing' }}
                         </button>
                     </div>
                 </div>

@@ -44,7 +44,6 @@ class LotController extends Controller
             'dyed' => $dyed->forLot($lot),
             'pipeline' => JobTotals::pipeline($lot),
             'costSummary' => LotCostCalculator::forLot($lot),
-            'costSummary' => LotCostCalculator::forLot($lot),
         ]);
     }
 }

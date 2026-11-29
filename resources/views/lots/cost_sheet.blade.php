@@ -12,6 +12,26 @@
         </x-page-heading>
     </x-slot>
 
+    <!-- Official Company Letterhead (clean on screen & print) -->
+    <div class="mb-5 overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
+        <div class="h-1 w-full bg-gradient-to-r from-[#d70a46] via-[#d70a46] to-[#0a3f8f]"></div>
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+            <div class="flex items-center gap-4">
+                <img src="{{ asset(config('brand.logo')) }}" alt="{{ config('brand.name') }}" class="h-14 w-auto shrink-0">
+                <div>
+                    <div class="text-lg font-extrabold tracking-tight text-ink">{{ config('brand.name') }}</div>
+                    <div class="text-xs font-semibold text-muted">{{ config('brand.tagline') }}</div>
+                    <div class="text-[11px] text-muted mt-0.5">{{ config('brand.address') }}</div>
+                </div>
+            </div>
+            <div class="text-xs text-muted sm:text-right">
+                <div>Telephone: <strong class="font-mono text-ink">{{ config('brand.telephone') }}</strong></div>
+                <div>Mobile: <strong class="font-mono text-ink">{{ config('brand.mobile') }}</strong></div>
+                <div class="text-[11px] mt-1">Lot: <strong class="font-mono text-ink">{{ $lot->lot_number }}</strong> &middot; {{ now()->format('d/m/Y') }}</div>
+            </div>
+        </div>
+    </div>
+
     <!-- Incomplete Warning Banner if rates missing -->
     @if(!$costSheet['is_complete'])
         <div class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -29,34 +49,34 @@
     @endif
 
     <!-- Top Executive KPIs -->
-    <div class="grid gap-4 mb-7 grid-cols-2 lg:grid-cols-4">
+    <div class="grid gap-4 mb-5 grid-cols-2 lg:grid-cols-4">
         <div class="panel p-5">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Total Production Cost</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">নিট উৎপাদন খরচ · Total Production Cost</span>
             <div class="text-2xl font-black text-ink mt-1">
                 {{ $currency }} {{ number_format((float)$costSheet['total_cost'], 2) }}
             </div>
-            <span class="hint block mt-1">Cumulative material, mill &amp; factory costs</span>
+            <span class="hint block mt-1">তৈরি মালের নিট খরচ · Net cost of completed goods</span>
         </div>
         <div class="panel p-5">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Finished Goods (Good pieces)</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">তৈরি পিস · Finished Goods (Good pieces)</span>
             <div class="text-2xl font-black text-ink mt-1">
                 {{ number_format((int)$costSheet['finished_pieces']) }} <span class="text-xs font-normal text-muted">pcs</span>
             </div>
-            <span class="hint block mt-1">{{ $costSheet['finished_dozens'] }} dozen finished &amp; passed</span>
+            <span class="hint block mt-1">{{ $costSheet['finished_dozens'] }} ডজন · dozen finished &amp; passed</span>
         </div>
         <div class="panel p-5 border-l-4 border-l-accent bg-accent-soft/30">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-accent">Cost Per Finished Dozen</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-accent">প্রতি ডজন খরচ · Cost Per Finished Dozen</span>
             <div class="text-2xl font-black text-accent mt-1">
                 @if($costSheet['cost_per_dozen'] !== null)
                     {{ $currency }} {{ number_format((float)$costSheet['cost_per_dozen'], 2) }}
                 @else
-                    <span class="text-muted text-base">In production</span>
+                    <span class="text-muted text-base">চলমান · In production</span>
                 @endif
             </div>
-            <span class="hint block mt-1">Total Cost &divide; Net Good Dozens</span>
+            <span class="hint block mt-1">নিট খরচ &divide; ভালো ডজন · Net Cost &divide; Good Dozens</span>
         </div>
         <div class="panel p-5">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Cost Per Finished Piece</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">প্রতি পিস খরচ · Cost Per Finished Piece</span>
             <div class="text-2xl font-black text-ink mt-1">
                 @if($costSheet['cost_per_piece'] !== null)
                     {{ $currency }} {{ number_format((float)$costSheet['cost_per_piece'], 2) }}
@@ -64,9 +84,45 @@
                     <span class="text-muted text-base">—</span>
                 @endif
             </div>
-            <span class="hint block mt-1">Cost per dozen &divide; 12</span>
+            <span class="hint block mt-1">নিট খরচ &divide; ভালো পিস · Net Cost &divide; Good Pieces</span>
         </div>
     </div>
+
+    @php
+        $remFabVal = (float) ($costSheet['remaining_fabric_value'] ?? 0);
+        $wipVal = (float) ($costSheet['wip_value'] ?? 0);
+    @endphp
+    @if($remFabVal > 0 || $wipVal > 0)
+        <section class="panel mb-6 p-4 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-bold text-ink">
+                    আংশিক শিপমেন্ট ও মজুদ সমন্বয় · Partial Completed Shipment Reconciliation
+                </div>
+                <div class="text-xs text-muted">
+                    মোট লট ব্যয় · Gross Spend: <strong class="text-ink">{{ $currency }} {{ number_format((float) ($costSheet['gross_lot_spend'] ?? $costSheet['total_cost']), 2) }}</strong>
+                </div>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3 text-xs pt-1">
+                <div class="rounded-lg border border-line bg-surface p-3">
+                    <span class="text-muted block">অব্যবহৃত কাপড় মজুদ · Remaining Uncut Fabric</span>
+                    <strong class="text-sm font-bold text-emerald-700">- {{ $currency }} {{ number_format($remFabVal, 2) }}</strong>
+                    @foreach($costSheet['remaining_fabric_details'] ?? [] as $rf)
+                        <span class="hint block text-[11px]">{{ $rf['label'] }}: {{ $rf['weight_kg'] }} kg</span>
+                    @endforeach
+                </div>
+                <div class="rounded-lg border border-line bg-surface p-3">
+                    <span class="text-muted block">চলমান সুইং মজুদ · Active WIP ({{ $costSheet['wip_pieces'] ?? 0 }} pcs)</span>
+                    <strong class="text-sm font-bold text-blue-700">- {{ $currency }} {{ number_format($wipVal, 2) }}</strong>
+                    <span class="hint block text-[11px]">কাটিং হয়েছে কিন্তু প্যাকিং বাকি (বাতিল নয়)</span>
+                </div>
+                <div class="rounded-lg border border-line bg-surface p-3">
+                    <span class="text-muted block">তৈরি মালের নিট খরচ · Net Completed Cost</span>
+                    <strong class="text-sm font-bold text-ink">= {{ $currency }} {{ number_format((float) $costSheet['total_cost'], 2) }}</strong>
+                    <span class="hint block text-[11px]">শুধু সম্পন্ন {{ number_format((int) $costSheet['finished_pieces']) }} পিসের প্রকৃত খরচ</span>
+                </div>
+            </div>
+        </section>
+    @endif
 
     <!-- Component Cost Breakdown Table -->
     <section class="panel mb-7">
@@ -244,24 +300,26 @@
                         <td class="number font-semibold text-accent">{{ number_format($sewPerDoz, 2) }}</td>
                     </tr>
 
-                    <!-- 6. Sewing Thread -->
+                    <!-- 6. Sewing Thread (shown only if set) -->
                     @php
                         $thr = $costSheet['components']['thread'];
                         $thrCost = (float)$thr['cost'];
                         $thrPct = $tot > 0 ? ($thrCost / $tot * 100) : 0;
                         $thrPerDoz = $finDoz > 0 ? ($thrCost / $finDoz) : 0;
                     @endphp
-                    <tr>
-                        <td>
-                            <strong class="text-ink">6. Direct Trim · Sewing Thread</strong>
-                            <span class="hint block text-[11px]">Overlock &amp; singer thread consumption</span>
-                        </td>
-                        <td>{{ $finDoz }} finished dozen</td>
-                        <td class="number text-xs text-muted">{{ $thr['rate_per_dozen'] }}/doz</td>
-                        <td class="number font-bold text-ink">{{ number_format($thrCost, 2) }}</td>
-                        <td class="number font-semibold text-muted">{{ number_format($thrPct, 1) }}%</td>
-                        <td class="number font-semibold text-accent">{{ number_format($thrPerDoz, 2) }}</td>
-                    </tr>
+                    @if($thrCost > 0)
+                        <tr>
+                            <td>
+                                <strong class="text-ink">6. Direct Trim · Sewing Thread</strong>
+                                <span class="hint block text-[11px]">Overlock &amp; singer thread consumption</span>
+                            </td>
+                            <td>{{ $finDoz }} finished dozen</td>
+                            <td class="number text-xs text-muted">{{ $thr['rate_per_dozen'] }}/doz</td>
+                            <td class="number font-bold text-ink">{{ number_format($thrCost, 2) }}</td>
+                            <td class="number font-semibold text-muted">{{ number_format($thrPct, 1) }}%</td>
+                            <td class="number font-semibold text-accent">{{ number_format($thrPerDoz, 2) }}</td>
+                        </tr>
+                    @endif
 
                     <!-- 7. Packing Materials -->
                     @php
@@ -272,8 +330,8 @@
                     @endphp
                     <tr>
                         <td>
-                            <strong class="text-ink">7. Packaging Materials</strong>
-                            <span class="hint block text-[11px]">Poly bags, size stickers, barcode stickers, packet master bags</span>
+                            <strong class="text-ink">Packaging Materials · প্যাকিং সামগ্রী</strong>
+                            <span class="hint block text-[11px]">Poly bags, stickers, packet bags</span>
                         </td>
                         <td>
                             {{ count($pck['details']) }} material lines consumed
@@ -284,24 +342,26 @@
                         <td class="number font-semibold text-accent">{{ number_format($pckPerDoz, 2) }}</td>
                     </tr>
 
-                    <!-- 8. Carrying & Logistics -->
+                    <!-- 8. Carrying & Logistics (shown only if set) -->
                     @php
                         $car = $costSheet['components']['carrying'];
                         $carCost = (float)$car['cost'];
                         $carPct = $tot > 0 ? ($carCost / $tot * 100) : 0;
                         $carPerDoz = $finDoz > 0 ? ($carCost / $finDoz) : 0;
                     @endphp
-                    <tr>
-                        <td>
-                            <strong class="text-ink">8. Handling &amp; Logistics</strong>
-                            <span class="hint block text-[11px]">Mill transport, cartage, and internal carrying</span>
-                        </td>
-                        <td>{{ $finDoz }} finished dozen</td>
-                        <td class="number text-xs text-muted">{{ $car['rate_per_dozen'] }}/doz</td>
-                        <td class="number font-bold text-ink">{{ number_format($carCost, 2) }}</td>
-                        <td class="number font-semibold text-muted">{{ number_format($carPct, 1) }}%</td>
-                        <td class="number font-semibold text-accent">{{ number_format($carPerDoz, 2) }}</td>
-                    </tr>
+                    @if($carCost > 0)
+                        <tr>
+                            <td>
+                                <strong class="text-ink">Handling &amp; Logistics</strong>
+                                <span class="hint block text-[11px]">Mill transport, cartage, and internal carrying</span>
+                            </td>
+                            <td>{{ $finDoz }} finished dozen</td>
+                            <td class="number text-xs text-muted">{{ $car['rate_per_dozen'] }}/doz</td>
+                            <td class="number font-bold text-ink">{{ number_format($carCost, 2) }}</td>
+                            <td class="number font-semibold text-muted">{{ number_format($carPct, 1) }}%</td>
+                            <td class="number font-semibold text-accent">{{ number_format($carPerDoz, 2) }}</td>
+                        </tr>
+                    @endif
 
                     <!-- 9. Factory Overhead & Expenses -->
                     @php
@@ -312,11 +372,18 @@
                     @endphp
                     <tr>
                         <td>
-                            <strong class="text-ink">9. Factory Overhead &amp; Shared Expenses</strong>
-                            <span class="hint block text-[11px]">Rent, electricity, water, salaries for {{ $ovh['period_month'] ?: 'lot cycle' }}</span>
+                            <strong class="text-ink">9. কারখানার খরচ · Factory Overhead &amp; Shared Expenses</strong>
+                            <span class="hint block text-[11px]">কাটিং শুরু হওয়ার মাস থেকে প্রতি পিস অনুপাতে হিসাব ({{ $ovh['period_month'] ?: 'এখনো কাটিং শুরু হয়নি' }})</span>
+                            @if(!empty($ovh['details']))
+                                <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                    @foreach($ovh['details'] as $od)
+                                        <div>• [{{ $od['month'] ?? '' }}] {{ $od['title'] }}: {{ $od['lot_pieces'] ?? 0 }}/{{ $od['factory_pieces'] ?? 0 }} pcs ({{ $currency }}{{ $od['cost_per_piece'] ?? '0' }}/pc) = <strong>{{ $currency }}{{ number_format((float) $od['lot_share'], 2) }}</strong></div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td>
-                            Direct: {{ $currency }} {{ number_format((float)$ovh['direct'], 2) }} &middot; Pro-rata: {{ $currency }} {{ number_format((float)$ovh['allocated'], 2) }}
+                            লট নির্দিষ্ট · Direct: {{ $currency }} {{ number_format((float)$ovh['direct'], 2) }} &middot; মাসিক ভাগ · Shared: {{ $currency }} {{ number_format((float)$ovh['allocated'], 2) }}
                         </td>
                         <td class="number text-xs text-muted">Pro-rata volume</td>
                         <td class="number font-bold text-ink">{{ number_format($ovhCost, 2) }}</td>
@@ -391,24 +458,15 @@
         </section>
     @endif
 
-    <!-- Custom Lot Overrides Form -->
-    <section class="panel p-6 max-w-2xl">
-        <h3 class="mb-2">Lot Specific Cost Overrides</h3>
-        <p class="hint mb-4">Override standard thread or carrying rates specifically for Lot {{ $lot->lot_number }}.</p>
-        <form method="POST" action="{{ route('lots.cost-rates', $lot) }}" class="grid gap-4 sm:grid-cols-2">
-            @csrf
-            @method('PUT')
-            <label class="field">
-                <span>Thread Cost / Dozen ({{ $currency }})</span>
-                <input type="number" step="0.01" min="0" name="thread_cost_per_dozen" value="{{ old('thread_cost_per_dozen', $lot->thread_cost_per_dozen ?? \App\Models\Setting::getValue('thread_cost_per_dozen', '0')) }}">
-            </label>
-            <label class="field">
-                <span>Carrying Cost / Dozen ({{ $currency }})</span>
-                <input type="number" step="0.01" min="0" name="carrying_cost_per_dozen" value="{{ old('carrying_cost_per_dozen', $lot->carrying_cost_per_dozen ?? \App\Models\Setting::getValue('carrying_cost_per_dozen', '0')) }}">
-            </label>
-            <div class="sm:col-span-2 flex justify-end">
-                <button class="btn btn-secondary">Update Lot Rates</button>
-            </div>
-        </form>
+    <!-- Lot Specific Expense Shortcut -->
+    <section class="panel p-5 max-w-2xl flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h3 class="text-sm font-bold text-ink">এই লটের আলাদা খরচ · Lot-Specific Expenses</h3>
+            <p class="hint">সেলাই সুতা, গাড়ি ভাড়া বা এই লটের যেকোনো আলাদা খরচ খরচের খাতা থেকে যোগ করুন।</p>
+        </div>
+        <a href="{{ route('expenses.create') }}" class="btn btn-primary btn-xs">
+            <x-icon name="plus" class="h-3.5 w-3.5"/>
+            নতুন খরচ যোগ করুন · Add Expense
+        </a>
     </section>
 </x-app-layout>
