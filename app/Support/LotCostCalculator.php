@@ -157,7 +157,7 @@ final class LotCostCalculator
                 }
             }
 
-            if ($finishedPieces > 0 && ! $lot->is_dispatched) {
+            if ($finishedPieces > 0) {
                 $remVal = Decimal::of($marketFabricGrossCost)->minus($marketFabricConsumedCost);
                 if ($remVal->isPositive()) {
                     $remainingFabricValue = Decimal::scale($remVal, 2);
@@ -353,7 +353,7 @@ final class LotCostCalculator
         $knittingConsumedCost = $knittingGrossCost;
         $dyeingConsumedCost = $dyeingGrossCost;
 
-        if ($lot->fabric_source !== 'market_purchase' && $finishedPieces > 0 && ! $lot->is_dispatched) {
+        if ($lot->fabric_source !== 'market_purchase' && $finishedPieces > 0) {
             $fKnitUsed = Decimal::of('1');
             if (Decimal::of($knittedOutputKg)->isPositive() && $lot->dyeingJobs->isNotEmpty()) {
                 $fKnitUsed = Decimal::of($dyeGivenKg)->isGreaterThanOrEqualTo($knittedOutputKg)

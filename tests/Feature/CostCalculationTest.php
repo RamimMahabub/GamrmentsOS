@@ -624,4 +624,95 @@ class CostCalculationTest extends TestCase
         $this->assertEquals('3000.00', $iCost['components']['dyeing']['cost']);
         $this->assertEquals('19500.00', $iCost['total_cost']);
     }
+
+    public function test_dispatched_lot_still_excludes_remaining_uncut_fabric_from_cost_per_dozen(): void
+    {
+        Setting::putValue('thread_cost_per_dozen', '0');
+        Setting::putValue('carrying_cost_per_dozen', '0');
+        Setting::putValue('cutting_rates', ['body' => '0', 'cutting' => '0', 'neck' => '0', 'rib' => '0']);
+
+        $staff = Staff::create(['name' => 'Master C', 'phone' => '+8801700000012', 'role' => 'cutting_man', 'is_active' => true]);
+        $color = Color::create(['name' => 'White', 'name_key' => 'white']);
+        $yarn = Yarn::create(['name' => 'Cotton 30s', 'yarn_type' => 'Cotton', 'country_of_origin' => 'IND', 'price_per_kg' => '300.000000', 'price_unit' => 'kg']);
+        $knitCo = Company::create(['name' => 'KnitCo', 'name_key' => 'knitco', 'address' => 'Dhaka', 'is_knitting' => true, 'is_active' => true, 'default_knitting_rate_per_kg' => '25.00']);
+        $dyeCo = Company::create(['name' => 'DyeCo', 'name_key' => 'dyeco', 'address' => 'Dhaka', 'is_dyeing' => true, 'is_active' => true, 'default_dyeing_rate_per_kg' => '50.00']);
+
+        // Internal lot marked as dispatched even though 80% of dyed fabric remains uncut
+        $lot = Lot::create([
+            'lot_number' => 'DISPATCHED-REM-01',
+            'lot_date' => '2026-11-01',
+            'product_type' => 'sando',
+            'current_stage' => 'dispatched',
+            'is_dispatched' => true,
+            'dispatched_at' => now(),
+        ]);
+
+        // 200 kg yarn @ 300 = 60,000; 200 kg knitted @ 25 = 5,000; 200 kg dyed @ 50 = 10,000 => 75,000 gross fabric cost
+        $kJob = KnittingJob::create(['lot_id' => $lot->id, 'company_id' => $knitCo->id, 'entry_date' => '2026-11-01', 'input_unit' => 'kg', 'rate_per_kg' => '25.00']);
+        $kDia = KnittingDiaRow::create(['knitting_job_id' => $kJob->id, 'dia' => 34, 'input_kg' => '200.000', 'waste_percent' => '0', 'output_fabric_kg' => '200.000', 'sort_order' => 1]);
+        KnittingDiaRowYarn::create(['dia_row_id' => $kDia->id, 'yarn_id' => $yarn->id, 'quantity_kg' => '200.000']);
+
+        $dJob = DyeingJob::create(['lot_id' => $lot->id, 'company_id' => $dyeCo->id, 'entry_date' => '2026-11-02', 'rate_per_kg' => '50.00']);
+        $dBlock = DyeingColorBlock::create(['dyeing_job_id' => $dJob->id, 'color_id' => $color->id, 'sort_order' => 1]);
+        $dRow = DyeingRow::create(['color_block_id' => $dBlock->id, 'dia' => 34, 'given_fabric_kg' => '200.000', 'returned_fabric_kg' => '200.000']);
+        $roll = ReturnedRoll::create(['dyeing_job_id' => $dJob->id, 'dyeing_row_id' => $dRow->id, 'number' => 'DR-1', 'number_key' => 'dr-1', 'weight' => '200.000', 'unit' => 'kg', 'weight_kg' => '200.000']);
+
+        // Only 40 kg net cut (200 kg roll - 160 kg remaining fabric) -> 20% of fabric used, 80% remaining
+        $cutJob = CuttingJob::create(['cutting_type' => 'body', 'cutting_date' => '2026-11-05', 'staff_id' => $staff->id, 'rate_per_dozen' => '0']);
+        CuttingJobRoll::create([
+            'cutting_job_id' => $cutJob->id, 'roll_id' => $roll->id, 'cutting_type' => 'body', 'lot_id' => $lot->id,
+            'color' => 'White', 'dia' => 34, 'roll_weight_kg' => '200.000', 'dozens' => '20.000', 'pieces' => 240,
+            'cut_weight_kg' => '38.000', 'cutting_scrap_kg' => '2.000', 'remaining_fabric_kg' => '160.000',
+            'remaining_fabric' => '160', 'remaining_fabric_unit' => 'kg', 'waste_kg' => '2.000', 'weight_unit' => 'kg',
+        ]);
+
+        // 20 dozen (240 pcs) packed
+        $packJob = PackingJob::create(['packing_date' => '2026-11-10', 'staff_id' => $staff->id]);
+        PackingJobRow::create([
+            'packing_job_id' => $packJob->id, 'lot_id' => $lot->id, 'group_key' => $lot->id.'|White|34|',
+            'color' => 'White', 'dia' => 34, 'dozens' => '20.000', 'packets' => 40, 'pieces' => 0, 'total_pieces' => 240,
+        ]);
+
+        $cost = LotCostCalculator::forLot($lot);
+
+        // 20% of 75,000 = 15,000 consumed; 80% = 60,000 remaining uncut fabric
+        $this->assertEquals('60000.00', $cost['remaining_fabric_value']);
+        $this->assertEquals('12000.00', $cost['components']['yarn']['cost']);
+        $this->assertEquals('1000.00', $cost['components']['knitting']['cost']);
+        $this->assertEquals('2000.00', $cost['components']['dyeing']['cost']);
+        $this->assertEquals('15000.00', $cost['total_cost']);
+        $this->assertEquals('750.00', $cost['cost_per_dozen']);
+
+        // Market roll lot marked as dispatched with remaining uncut fabric
+        $marketLot = Lot::create([
+            'lot_number' => 'MKT-DISPATCHED-01',
+            'lot_date' => '2026-11-01',
+            'product_type' => 'boxer',
+            'fabric_source' => 'market_purchase',
+            'current_stage' => 'dispatched',
+            'is_dispatched' => true,
+            'dispatched_at' => now(),
+        ]);
+        $mRoll = ReturnedRoll::create([
+            'lot_id' => $marketLot->id, 'color_id' => $color->id, 'dia' => 32, 'number' => 'MDR-1', 'number_key' => 'mdr-1',
+            'weight' => '100.000', 'unit' => 'kg', 'weight_kg' => '100.000', 'purchase_price_per_kg' => '500.00',
+        ]);
+        $mCutJob = CuttingJob::create(['cutting_type' => 'cutting', 'cutting_date' => '2026-11-05', 'staff_id' => $staff->id, 'rate_per_dozen' => '0']);
+        CuttingJobRoll::create([
+            'cutting_job_id' => $mCutJob->id, 'roll_id' => $mRoll->id, 'cutting_type' => 'cutting', 'lot_id' => $marketLot->id,
+            'color' => 'White', 'dia' => 32, 'roll_weight_kg' => '100.000', 'dozens' => '10.000', 'pieces' => 120,
+            'cut_weight_kg' => '19.000', 'cutting_scrap_kg' => '1.000', 'remaining_fabric_kg' => '80.000',
+            'remaining_fabric' => '80', 'remaining_fabric_unit' => 'kg', 'waste_kg' => '1.000', 'weight_unit' => 'kg',
+        ]);
+        $mPackJob = PackingJob::create(['packing_date' => '2026-11-10', 'staff_id' => $staff->id]);
+        PackingJobRow::create([
+            'packing_job_id' => $mPackJob->id, 'lot_id' => $marketLot->id, 'group_key' => $marketLot->id.'|White|32|',
+            'color' => 'White', 'dia' => 32, 'dozens' => '10.000', 'packets' => 20, 'pieces' => 0, 'total_pieces' => 120,
+        ]);
+
+        $mCost = LotCostCalculator::forLot($marketLot);
+        $this->assertEquals('40000.00', $mCost['remaining_fabric_value']);
+        $this->assertEquals('10000.00', $mCost['components']['market_fabric']['cost']);
+        $this->assertEquals('1000.00', $mCost['cost_per_dozen']);
+    }
 }
