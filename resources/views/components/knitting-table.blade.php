@@ -40,7 +40,11 @@
                             <div class="font-semibold text-accent">{{ \App\Support\Decimal::display((string) $row->output_fabric_kg) }} kg</div>
                             <div class="hint mt-1">{{ $toLb($row->output_fabric_kg) }} lb</div>
                         </td>
-                        <td class="number border border-line">{{ $row->waste_percent }}%</td>
+                        @php $rowWasteKg = \App\Support\Decimal::scale(\App\Support\Decimal::of((string) $row->input_kg)->minus((string) $row->output_fabric_kg)); @endphp
+                        <td class="number border border-line">
+                            <div class="font-semibold text-rose-700">{{ \App\Support\Decimal::display($rowWasteKg) }} kg <span class="text-xs font-normal text-muted">({{ $row->waste_percent }}%)</span></div>
+                            <div class="hint mt-1">{{ $toLb($rowWasteKg) }} lb</div>
+                        </td>
                     </tr>
                 @endforeach
             </tbody>
@@ -55,7 +59,14 @@
                         <div>{{ \App\Support\Decimal::display($totals['output']) }} kg</div>
                         <div class="hint font-normal">{{ $toLb($totals['output']) }} lb</div>
                     </td>
-                    <td class="number border border-line">{{ $totals['waste'] === null ? '—' : $totals['waste'].'%' }}</td>
+                    <td class="number border border-line">
+                        @if($totals['waste'] !== null)
+                            <div class="text-rose-700">{{ \App\Support\Decimal::display($totals['waste_kg']) }} kg <span class="text-xs font-normal text-muted">({{ $totals['waste'] }}%)</span></div>
+                            <div class="hint font-normal">{{ $toLb($totals['waste_kg']) }} lb</div>
+                        @else
+                            —
+                        @endif
+                    </td>
                 </tr>
             </tfoot>
         </table>

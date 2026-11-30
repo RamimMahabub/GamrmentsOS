@@ -493,10 +493,11 @@
                         <th>Knitting Partner</th>
                         <th>Yarns Used</th>
                         <th>DIA</th>
-                        <th class="number">Contributed, KG</th>
+                        <th class="number">Contributed</th>
                     </tr>
                 </thead>
                 <tbody>
+                    @php $toLbMerged = fn (string|int|float $kg): string => \App\Support\Decimal::display((string) ((float) $kg * 2.20462262185)); @endphp
                     @foreach($mergedSources as $source)
                         @php $sLot = $source->sourceLot; @endphp
                         <tr>
@@ -504,7 +505,7 @@
                             <td>{{ $sLot?->knittingJob?->company?->name ?? '—' }}</td>
                             <td>{{ $sLot?->knittingJob?->yarnLinks?->map(fn ($l) => $l->yarn->name.' ('.$l->yarn->yarn_type.')')->implode(', ') ?: '—' }}</td>
                             <td><span class="pill">{{ $source->dia }}</span></td>
-                            <td class="number font-semibold">{{ $source->given_fabric_kg }} kg</td>
+                            <td class="number"><div class="font-semibold">{{ $source->given_fabric_kg }} kg</div><div class="hint">{{ $toLbMerged($source->given_fabric_kg) }} lb</div></td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -522,7 +523,7 @@
             </div>
             <a class="link text-xs" href="{{ route('fabric.index', ['lot_id' => $lot->id]) }}">View in Fabric Inventory &rarr;</a>
         </div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th>COLOR</th><th>DIA</th><th class="number">RETURNED, KG</th></tr></thead><tbody>@foreach($dyed as $row)<tr><td>{{ $row['color'] }}</td><td>{{ $row['dia'] }}</td><td class="number">{{ $row['quantity_kg'] }}</td></tr>@endforeach</tbody></table></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>COLOR</th><th>DIA</th><th class="number">RETURNED</th></tr></thead><tbody>@foreach($dyed as $row)<tr><td>{{ $row['color'] }}</td><td>{{ $row['dia'] }}</td><td class="number"><div>{{ $row['quantity_kg'] }} kg</div><div class="hint">{{ $toLbMerged($row['quantity_kg']) }} lb</div></td></tr>@endforeach</tbody></table></div>
     </div>
     @endif
 @else
@@ -543,18 +544,19 @@
     <div class="mb-6 panel"><div class="panel-head"><h2>Yarn & knitting partner</h2><span class="hint">{{ $lot->lot_date->format('d/m/y') }}</span></div><div class="grid gap-6 p-6 md:grid-cols-2"><div><p class="hint">YARNS USED</p>@foreach($lot->knittingJob->yarnLinks as $link)<a class="link mt-2 block" href="{{ route('yarns.show',$link->yarn) }}">{{ $link->yarn->name }} · {{ $link->yarn->yarn_type }}</a>@endforeach</div><div><p class="hint">KNITTING COMPANY</p><p class="mt-2 font-medium">{{ $lot->knittingJob->company->name }}</p><p class="hint mt-1">{{ $lot->knittingJob->company->address }}</p></div></div></div>
     @php
         $tracksRollWeights = $lot->tracksRollWeights();
+        $toLbLot = fn (string|int|float $kg): string => \App\Support\Decimal::display((string) ((float) $kg * 2.20462262185));
         $stageFields = ['input' => 'Yarn issued', 'knitting_loss' => 'Knitting loss', 'output' => 'Knitted fabric', 'given' => 'Sent to dyeing', 'undyed' => 'Grey fabric remaining', 'pending' => 'At dyeing (given weight)', 'dyeing_loss' => 'Dyeing loss / negative = gain', 'returned' => 'Returned dyed fabric'];
         if ($tracksRollWeights) {
             $stageFields['roll_weight'] = 'Recorded roll weight';
         }
     @endphp
-    <section class="panel mb-6"><div class="panel-head"><h2>Weight through the stages</h2><span class="hint">All balances in kg</span></div><div class="grid gap-5 p-6 sm:grid-cols-3">
+    <section class="panel mb-6"><div class="panel-head"><h2>Weight through the stages</h2><span class="hint">All balances in kg &amp; lb</span></div><div class="grid gap-5 p-6 sm:grid-cols-3">
     @foreach($stageFields as $key => $label)
-    <div><p class="hint">{{ $label }}</p><p class="mt-2 text-xl font-semibold">{{ $pipeline[$key] }} kg</p></div>
+    <div><p class="hint">{{ $label }}</p><p class="mt-2 text-xl font-semibold">{{ $pipeline[$key] }} kg</p><p class="hint text-xs">{{ $toLbLot($pipeline[$key]) }} lb</p></div>
     @endforeach
-    </div><div class="border-t p-6 text-sm">@if($tracksRollWeights)<p>{{ $pipeline['roll_count'] }} rolls recorded for the next stage.</p><p>Returned weight without roll details: {{ $pipeline['unitemized'] }} kg.</p>@endif<p class="hint {{ $tracksRollWeights ? 'mt-2' : '' }}">Yarn issued = knitting loss + grey fabric remaining + fabric at dyeing + dyeing loss + returned fabric. Dyeing loss uses only rows with recorded returns.</p></div></section>
+    </div><div class="border-t p-6 text-sm">@if($tracksRollWeights)<p>{{ $pipeline['roll_count'] }} rolls recorded for the next stage.</p><p>Returned weight without roll details: {{ $pipeline['unitemized'] }} kg ({{ $toLbLot($pipeline['unitemized']) }} lb).</p>@endif<p class="hint {{ $tracksRollWeights ? 'mt-2' : '' }}">Yarn issued = knitting loss + grey fabric remaining + fabric at dyeing + dyeing loss + returned fabric. Dyeing loss uses only rows with recorded returns.</p></div></section>
     <x-knitting-table :job="$lot->knittingJob"/>
-    <div class="panel my-6"><div class="panel-head"><h2>Fabric balance by DIA</h2><a class="link text-xs" href="{{ route('dyeing-jobs.create',['lot_id'=>$lot->id]) }}">Send available fabric to dyeing →</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>DIA</th><th class="number">KNITTED OUTPUT, KG</th><th class="number">GIVEN TO DYEING, KG</th><th class="number">AVAILABLE, KG</th></tr></thead><tbody>@foreach($fabric as $row)<tr><td><span class="pill">{{ $row['dia'] }}</span></td><td class="number">{{ $row['output_kg'] }}</td><td class="number">{{ $row['consumed_kg'] }}</td><td class="number font-semibold text-accent">{{ $row['available_kg'] }}</td></tr>@endforeach</tbody></table></div></div>
+    <div class="panel my-6"><div class="panel-head"><h2>Fabric balance by DIA</h2><a class="link text-xs" href="{{ route('dyeing-jobs.create',['lot_id'=>$lot->id]) }}">Send available fabric to dyeing →</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>DIA</th><th class="number">KNITTED OUTPUT</th><th class="number">GIVEN TO DYEING</th><th class="number">AVAILABLE</th></tr></thead><tbody>@foreach($fabric as $row)<tr><td><span class="pill">{{ $row['dia'] }}</span></td><td class="number"><div>{{ $row['output_kg'] }} kg</div><div class="hint">{{ $toLbLot($row['output_kg']) }} lb</div></td><td class="number"><div>{{ $row['consumed_kg'] }} kg</div><div class="hint">{{ $toLbLot($row['consumed_kg']) }} lb</div></td><td class="number"><div class="font-semibold text-accent">{{ $row['available_kg'] }} kg</div><div class="hint">{{ $toLbLot($row['available_kg']) }} lb</div></td></tr>@endforeach</tbody></table></div></div>
     <div id="dyeing-section"></div>
     @forelse($lot->dyeingJobs as $job)<div class="mb-6 mt-8 flex items-center justify-between"><div><h2>Dyeing · {{ $job->company->name }}</h2><p class="hint mt-1">Sent {{ $job->entry_date->format('d/m/y') }} · Returned {{ $job->return_date?->format('d/m/y') ?? 'pending' }}</p></div><a class="link text-xs" href="{{ route('dyeing-jobs.show',$job) }}">Job details ↗</a></div><x-dyeing-tables :job="$job"/>@empty<div class="panel p-10 text-center text-muted">No dyeing allocations yet.</div>@endforelse
     @if(count($dyed))
@@ -566,7 +568,7 @@
             </div>
             <a class="link text-xs" href="{{ route('fabric.index', ['lot_id' => $lot->id]) }}">View in Fabric Inventory &rarr;</a>
         </div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th>COLOR</th><th>DIA</th><th class="number">RETURNED, KG</th></tr></thead><tbody>@foreach($dyed as $row)<tr><td>{{ $row['color'] }}</td><td>{{ $row['dia'] }}</td><td class="number">{{ $row['quantity_kg'] }}</td></tr>@endforeach</tbody></table></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>COLOR</th><th>DIA</th><th class="number">RETURNED</th></tr></thead><tbody>@foreach($dyed as $row)<tr><td>{{ $row['color'] }}</td><td>{{ $row['dia'] }}</td><td class="number"><div>{{ $row['quantity_kg'] }} kg</div><div class="hint">{{ $toLbLot($row['quantity_kg']) }} lb</div></td></tr>@endforeach</tbody></table></div>
     </div>
     @endif
 @endif
