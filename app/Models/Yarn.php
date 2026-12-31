@@ -9,7 +9,12 @@ class Yarn extends AuditedModel
 {
     protected function casts(): array
     {
-        return ['yarn_date' => 'date', 'price_per_kg' => 'decimal:6', 'bag_size_kg' => 'decimal:8'];
+        return [
+            'yarn_date' => 'date',
+            'price_per_kg' => 'decimal:6',
+            'bag_size_kg' => 'decimal:8',
+            'additional_costs' => 'array',
+        ];
     }
 
     public function movements(): HasMany

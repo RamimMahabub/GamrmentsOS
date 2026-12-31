@@ -198,6 +198,7 @@
             </div>
 
             {{-- TAB 2: KNITTING (নিটিং) --}}
+            @php $toLb = fn (string|int|float $kg): string => \App\Support\Decimal::display((string) ((float) $kg * 2.20462262185)); @endphp
             <div x-show="tab === 'knitting'" x-cloak class="overflow-x-auto">
                 <table class="w-full border-collapse text-sm">
                     <thead>
@@ -225,14 +226,21 @@
                                     <div class="font-semibold text-ink">{{ $job->company?->name ?? '—' }}</div>
                                     <div class="text-xs text-muted">{{ $job->yarnLinks->map(fn ($l) => $l->yarn?->name)->filter()->implode(', ') ?: '—' }}</div>
                                 </td>
-                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                    {{ \App\Support\Decimal::display($totals['input']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    <div>{{ \App\Support\Decimal::display($totals['input']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['input']) }} lb</div>
                                 </td>
-                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                    {{ \App\Support\Decimal::display($totals['output']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    <div>{{ \App\Support\Decimal::display($totals['output']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['output']) }} lb</div>
                                 </td>
-                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                    {{ $totals['waste'] !== null ? number_format((float) $totals['waste'], 2).'%' : '—' }}
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    @if($totals['waste'] !== null)
+                                        <div class="text-rose-700">{{ \App\Support\Decimal::display($totals['waste_kg']) }} <span class="text-xs font-normal">kg</span> <span class="text-xs font-normal text-muted">({{ number_format((float) $totals['waste'], 2) }}%)</span></div>
+                                        <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['waste_kg']) }} lb</div>
+                                    @else
+                                        —
+                                    @endif
                                 </td>
                                 <td class="border border-line px-3 py-2.5 text-center">
                                     <div class="inline-flex items-center gap-1.5">
@@ -250,12 +258,29 @@
                             </tr>
                         @endforelse
                     </tbody>
+                    @php
+                        $knitWasteKg = \App\Support\Decimal::scale(\App\Support\Decimal::of($knittingTotals['input_kg'])->minus($knittingTotals['output_kg']));
+                        $knitWastePct = (float) $knittingTotals['input_kg'] > 0 ? \App\Support\WasteCalculator::percent($knittingTotals['input_kg'], $knittingTotals['output_kg']) : null;
+                    @endphp
                     <tfoot>
                         <tr class="bg-raised/90 font-bold text-ink">
                             <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($knittingTotals['input_kg']) }} kg</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($knittingTotals['output_kg']) }} kg</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ (float) $knittingTotals['input_kg'] > 0 ? number_format((float) \App\Support\WasteCalculator::percent($knittingTotals['input_kg'], $knittingTotals['output_kg']), 2).'%' : '—' }}</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display($knittingTotals['input_kg']) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($knittingTotals['input_kg']) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display($knittingTotals['output_kg']) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($knittingTotals['output_kg']) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                @if($knitWastePct !== null)
+                                    <div class="text-rose-700">{{ \App\Support\Decimal::display($knitWasteKg) }} kg <span class="text-xs font-normal text-muted">({{ number_format((float) $knitWastePct, 2) }}%)</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($knitWasteKg) }} lb</div>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td class="border border-line px-3 py-3"></td>
                         </tr>
                     </tfoot>
@@ -273,12 +298,20 @@
                             <th class="border border-line px-3 py-2.5 text-left font-semibold">ডাইং পার্টনার ও রঙ · Partner & Colors</th>
                             <th class="border border-line px-3 py-2.5 text-right font-semibold">দিয়েছি · Given</th>
                             <th class="border border-line px-3 py-2.5 text-right font-semibold">ফেরত পেয়েছি · Returned</th>
+                            <th class="border border-line px-3 py-2.5 text-right font-semibold">অপচয় · Waste</th>
                             <th class="border border-line px-3 py-2.5 text-center font-semibold">কাজ · Action</th>
                         </tr>
                     </thead>
                     <tbody>
+                        @php $dyeCompleteGiven = 0; $dyeCompleteReturned = 0; @endphp
                         @forelse($dyeingJobs as $index => $job)
-                            @php $totals = \App\Support\JobTotals::dyeing($job->colorBlocks->flatMap->rows); @endphp
+                            @php
+                                $totals = \App\Support\JobTotals::dyeing($job->colorBlocks->flatMap->rows);
+                                if ($totals['complete']) {
+                                    $dyeCompleteGiven += (float) $totals['given'];
+                                    $dyeCompleteReturned += (float) ($totals['returned'] ?? 0);
+                                }
+                            @endphp
                             <tr class="hover:bg-[#edf3dc]/60 even:bg-canvas/40">
                                 <td class="border border-line px-3 py-2.5 text-center font-mono text-muted">{{ $index + 1 }}</td>
                                 <td class="border border-line px-3 py-2.5 tabular-nums">{{ $job->entry_date?->format('d/m/y') ?? '—' }}</td>
@@ -294,11 +327,25 @@
                                     <div class="font-semibold text-ink">{{ $job->company?->name ?? '—' }}</div>
                                     <div class="text-xs text-muted">{{ $job->colorBlocks->map(fn ($b) => $b->color?->name)->filter()->implode(', ') ?: '—' }}</div>
                                 </td>
-                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                    {{ \App\Support\Decimal::display($totals['given']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    <div>{{ \App\Support\Decimal::display($totals['given']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['given']) }} lb</div>
                                 </td>
-                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                    {{ \App\Support\Decimal::display($totals['returned']) }} <span class="text-xs font-normal text-muted">kg</span>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    @if($totals['returned'] !== null)
+                                        <div>{{ \App\Support\Decimal::display($totals['returned']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                        <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['returned']) }} lb</div>
+                                    @else
+                                        <span class="text-xs font-normal text-amber-700">বাকি · Pending</span>
+                                    @endif
+                                </td>
+                                <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                    @if($totals['waste_kg'] !== null)
+                                        <div class="text-rose-700">{{ \App\Support\Decimal::display($totals['waste_kg']) }} <span class="text-xs font-normal">kg</span> <span class="text-xs font-normal text-muted">({{ number_format((float) $totals['waste'], 2) }}%)</span></div>
+                                        <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['waste_kg']) }} lb</div>
+                                    @else
+                                        —
+                                    @endif
                                 </td>
                                 <td class="border border-line px-3 py-2.5 text-center">
                                     <div class="inline-flex items-center gap-1.5">
@@ -309,17 +356,35 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="border border-line px-4 py-8 text-center text-muted">
+                                <td colspan="8" class="border border-line px-4 py-8 text-center text-muted">
                                     কোনো ডাইং এন্ট্রি নেই · No dyeing jobs yet.
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
+                    @php
+                        $dyeTabWasteKg = $dyeCompleteGiven > 0 ? \App\Support\Decimal::scale(\App\Support\Decimal::of((string) $dyeCompleteGiven)->minus((string) $dyeCompleteReturned)) : null;
+                        $dyeTabWastePct = $dyeCompleteGiven > 0 ? \App\Support\WasteCalculator::percent((string) $dyeCompleteGiven, (string) $dyeCompleteReturned) : null;
+                    @endphp
                     <tfoot>
                         <tr class="bg-raised/90 font-bold text-ink">
                             <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($dyeingTotals['given_kg']) }} kg</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display($dyeingTotals['returned_kg']) }} kg</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display($dyeingTotals['given_kg']) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($dyeingTotals['given_kg']) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display($dyeingTotals['returned_kg']) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($dyeingTotals['returned_kg']) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                @if($dyeTabWasteKg !== null)
+                                    <div class="text-rose-700">{{ \App\Support\Decimal::display($dyeTabWasteKg) }} kg <span class="text-xs font-normal text-muted">({{ number_format((float) $dyeTabWastePct, 2) }}%)</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($dyeTabWasteKg) }} lb</div>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td class="border border-line px-3 py-3"></td>
                         </tr>
                     </tfoot>

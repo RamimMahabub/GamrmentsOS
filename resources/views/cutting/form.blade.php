@@ -1,7 +1,29 @@
 <x-app-layout><x-slot name="header"><x-page-heading :title="($job->exists ? 'কাটিং এডিট · Edit' : 'নতুন কাটিং · Add').' ('.($type === 'cutting' ? 'Underpants Cutting' : ($type === 'rib' && ($product ?? '') === 'underpants' ? 'Underpants Rib' : ($type === 'rib' ? 'Sando Rib' : ucfirst($type)))).')'"><a class="btn btn-secondary" href="{{ route('cutting.'.$type.'.index', ($type === 'rib' && ($product ?? '') === 'underpants') ? ['product' => 'underpants'] : []) }}">পিছনে · Back</a></x-page-heading></x-slot>
 <x-cutting-flow :type="$type" :product="$product ?? ($job->exists && $job->rows->first()?->lot?->isUnderpants() ? 'underpants' : null)"/>
 <form method="POST" action="{{ $job->exists ? route('cutting.'.$type.'.update',$job) : route('cutting.'.$type.'.store') }}" x-data="cuttingForm(@js($form))" class="space-y-4">@csrf @if($job->exists) @method('PUT') @endif
-<section class="panel grid gap-4 p-5 sm:grid-cols-3"><label class="field">তারিখ · Date<input type="date" required name="cutting_date" value="{{ old('cutting_date',$job->cutting_date?->toDateString() ?? now()->toDateString()) }}"></label><label class="field">কাটিং মাস্টার · Cutting man<select required name="staff_id"><option value="">মাস্টার বাছাই করুন · Choose staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(old('staff_id',$job->staff_id)==$staff->id)>{{ $staff->name }}</option>@endforeach</select></label><label class="field">নোট · Notes<input type="text" name="notes" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label></section>
+@php
+    $cuttingRatesSetting = \App\Models\Setting::getValue('cutting_rates', ['body' => '0', 'cutting' => '0', 'neck' => '0', 'rib' => '0']);
+    $defaultCutRate = (string) ($cuttingRatesSetting[$type] ?? ($type === 'cutting' ? ($cuttingRatesSetting['body'] ?? '0') : '0'));
+    $costCurrency = \App\Models\Setting::getValue('currency_label', '৳');
+@endphp
+<section class="panel p-5 space-y-4">
+    <div class="grid gap-4 sm:grid-cols-4">
+        <label class="field">তারিখ · Date<input type="date" required name="cutting_date" value="{{ old('cutting_date',$job->cutting_date?->toDateString() ?? now()->toDateString()) }}"></label>
+        <label class="field">কাটিং মাস্টার · Cutting man<select required name="staff_id"><option value="">মাস্টার বাছাই করুন · Choose staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}" @selected(old('staff_id',$job->staff_id)==$staff->id)>{{ $staff->name }}</option>@endforeach</select></label>
+        <label class="field">
+            <span>এই ধাপের রেট / ডজন ({{ $costCurrency }}) · Step Rate / Doz</span>
+            <input type="number" step="0.01" min="0" name="rate_per_dozen" value="{{ old('rate_per_dozen', $job->rate_per_dozen !== null ? number_format((float) $job->rate_per_dozen, 2, '.', '') : '') }}" placeholder="ডিফল্ট · Default: {{ $costCurrency }}{{ number_format((float) $defaultCutRate, 2) }}">
+        </label>
+        <label class="field">নোট · Notes<input type="text" name="notes" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
+    </div>
+    <x-additional-costs-input
+        :items="$job->additional_costs ?? []"
+        :presets="['Carrying Cost', 'Labour Cost', 'Helper Cost']"
+        title="কাটিং অতিরিক্ত খরচ · Cutting Additional Costs (Optional)"
+        subtitle="গাড়ি ভাড়া, লেবার বা এই কাটিং ধাপের অন্যান্য খরচ · Add carrying, labour, or other cutting costs."
+        :currency="$costCurrency"
+    />
+</section>
 
 @if($job->exists)
 <section class="panel">

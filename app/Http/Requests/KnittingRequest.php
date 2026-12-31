@@ -3,13 +3,15 @@
 namespace App\Http\Requests;
 
 use App\Rules\DecimalInput;
+use App\Support\AdditionalCosts;
 use Illuminate\Validation\Rule;
 
 class KnittingRequest extends ManufacturingRequest
 {
     public function rules(): array
     {
-        return ['product_type' => ['nullable', Rule::in(['sando', 'boxer', 'underwear'])],
+        return array_merge([
+            'product_type' => ['nullable', Rule::in(['sando', 'boxer', 'underwear'])],
             'company_id' => ['required', 'integer'], 'yarn_ids' => ['required', 'array', 'min:1', 'max:30'],
             'yarn_ids.*' => ['required', 'integer', 'distinct'], 'entry_date' => ['required', 'date_format:Y-m-d'],
             'delivery_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:entry_date'], 'input_unit' => ['required', Rule::in(['lb', 'kg'])],
@@ -18,7 +20,8 @@ class KnittingRequest extends ManufacturingRequest
             'rows.*.dia' => ['required', 'integer', 'min:1', 'max:1000', 'distinct'],
             'rows.*.waste_percent' => ['nullable', new DecimalInput(2, false, '100')],
             'rows.*.output_fabric_kg' => ['nullable', new DecimalInput(3, false)],
-            'rows.*.quantities' => ['required', 'array'], 'rows.*.quantities.*' => ['required', new DecimalInput]];
+            'rows.*.quantities' => ['required', 'array'], 'rows.*.quantities.*' => ['required', new DecimalInput],
+        ], AdditionalCosts::validationRules());
     }
 
     public function after(): array

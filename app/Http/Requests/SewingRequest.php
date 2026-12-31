@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\DecimalInput;
+use App\Support\AdditionalCosts;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -58,6 +59,6 @@ class SewingRequest extends FormRequest
             $rules["rows.*.{$step}_pieces"] = ['nullable', 'integer', 'between:0,11'];
         }
 
-        return $rules;
+        return array_merge($rules, AdditionalCosts::validationRules());
     }
 }

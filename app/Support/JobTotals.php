@@ -89,7 +89,12 @@ final class JobTotals
         $input = Decimal::sum($job->diaRows->pluck('input_kg'));
         $output = Decimal::sum($job->diaRows->pluck('output_fabric_kg'));
 
-        return ['input' => Decimal::scale($input), 'output' => Decimal::scale($output), 'waste' => WasteCalculator::percent($input, $output)];
+        return [
+            'input' => Decimal::scale($input),
+            'output' => Decimal::scale($output),
+            'waste_kg' => Decimal::scale(Decimal::of($input)->minus($output)),
+            'waste' => WasteCalculator::percent($input, $output),
+        ];
     }
 
     public static function dyeing(iterable $rows): array
@@ -99,7 +104,12 @@ final class JobTotals
         $returned = Decimal::sum($rows->pluck('returned_fabric_kg'));
         $complete = $rows->isNotEmpty() && $rows->every(fn ($row): bool => $row->returned_fabric_kg !== null);
 
-        return ['given' => Decimal::scale($given), 'returned' => $rows->contains(fn ($row): bool => $row->returned_fabric_kg !== null) ? Decimal::scale($returned) : null,
-            'waste' => $complete ? WasteCalculator::percent($given, $returned) : null, 'complete' => $complete];
+        return [
+            'given' => Decimal::scale($given),
+            'returned' => $rows->contains(fn ($row): bool => $row->returned_fabric_kg !== null) ? Decimal::scale($returned) : null,
+            'waste_kg' => $complete ? Decimal::scale(Decimal::of($given)->minus($returned)) : null,
+            'waste' => $complete ? WasteCalculator::percent($given, $returned) : null,
+            'complete' => $complete,
+        ];
     }
 }

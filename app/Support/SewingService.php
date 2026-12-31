@@ -174,11 +174,13 @@ class SewingService
         return DB::transaction(function () use ($data, $job): SewingJob {
             $job ??= new SewingJob;
             $step = $data['current_step'];
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
             $job->fill([
                 'sewing_date' => $data['sewing_date'],
                 'staff_id' => $data['staff_id'],
                 'current_step' => $step,
                 'rate_per_dozen' => $data['rate_per_dozen'] ?? null,
+                'additional_costs' => $additionalCosts !== [] ? $additionalCosts : null,
                 'notes' => $data['notes'] ?? null,
             ])->save();
             $job->rows()->delete();

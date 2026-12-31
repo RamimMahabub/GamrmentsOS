@@ -13,6 +13,8 @@ class PackingJob extends AuditedModel
     {
         return [
             'packing_date' => 'date',
+            'rate_per_dozen' => 'decimal:6',
+            'additional_costs' => 'array',
         ];
     }
 

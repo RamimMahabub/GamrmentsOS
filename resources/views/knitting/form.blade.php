@@ -44,14 +44,14 @@
 </td></template>
 <td class="number border border-line"><div x-text="format(rowInput(row))+' kg'"></div><div class="hint mt-1" x-text="format(fromKg(rowInput(row),'lb'))+' lb'"></div></td>
 <td class="number border border-line"><input type="text" inputmode="decimal" x-model="row.outputDisplay" @input="setOutput(row, $event.target.value)" :aria-label="'Fabric output for DIA '+row.dia" class="text-right font-semibold text-accent" style="min-width:85px;max-width:110px"><div class="hint mt-1"><span x-text="format(rowOutput(row))+' kg'"></span><span> · </span><span x-text="format(fromKg(rowOutput(row),'lb'))+' lb'"></span></div></td>
-<td class="border border-line"><div class="flex items-center gap-1.5"><button type="button" class="rounded border border-accent-line px-1.5 py-1 text-[10px]" @click="setWaste(row,'0')">0%</button><button type="button" class="rounded border border-accent-line px-1.5 py-1 text-[10px]" @click="setWaste(row,'1')">1%</button><input type="text" inputmode="decimal" :name="'rows['+i+'][waste_percent]'" x-model="row.waste_percent" @input="setWaste(row, $event.target.value)" :aria-label="'Waste percent for DIA '+row.dia" required style="min-width:55px;max-width:70px"><span class="hint">%</span></div></td>
+<td class="border border-line"><div class="flex items-center gap-1.5"><button type="button" class="rounded border border-accent-line px-1.5 py-1 text-[10px]" @click="setWaste(row,'0')">0%</button><button type="button" class="rounded border border-accent-line px-1.5 py-1 text-[10px]" @click="setWaste(row,'1')">1%</button><input type="text" inputmode="decimal" :name="'rows['+i+'][waste_percent]'" x-model="row.waste_percent" @input="setWaste(row, $event.target.value)" :aria-label="'Waste percent for DIA '+row.dia" required style="min-width:55px;max-width:70px"><span class="hint">%</span></div><div class="hint mt-1" x-show="parseFloat(rowInput(row)) > 0"><span x-text="format(Math.max(0, parseFloat(rowInput(row)) - parseFloat(rowOutput(row))))+' kg'"></span><span> · </span><span x-text="format(fromKg(Math.max(0, parseFloat(rowInput(row)) - parseFloat(rowOutput(row))), 'lb'))+' lb'"></span></div></td>
 </tr></template>
 </tbody>
 <tfoot><tr class="bg-[#eef3e8] font-semibold">
 <td class="border border-line" :colspan="selected.length+1">সর্বমোট · Total</td>
 <td class="number border border-line"><div x-text="format(totals().input)+' kg'"></div><div class="hint font-normal" x-text="format(fromKg(totals().input,'lb'))+' lb'"></div></td>
 <td class="number border border-line"><div x-text="format(totals().output)+' kg'"></div><div class="hint font-normal" x-text="format(fromKg(totals().output,'lb'))+' lb'"></div></td>
-<td class="border border-line" x-text="totals().waste===null ? '—' : format(totals().waste,2)+'%'"></td>
+<td class="border border-line"><div x-text="totals().waste===null ? '—' : format(Math.max(0, parseFloat(totals().input) - parseFloat(totals().output)))+' kg ('+format(totals().waste,2)+'%)'"></div><div class="hint font-normal" x-show="totals().waste!==null" x-text="format(fromKg(Math.max(0, parseFloat(totals().input) - parseFloat(totals().output)),'lb'))+' lb'"></div></td>
 </tr></tfoot>
 </table></div>
 <p x-show="overStockYarns().length" x-text="overStockMessage()" class="mx-5 mt-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger" role="alert"></p>
@@ -94,6 +94,15 @@
     </div>
     <label class="field">ডেলিভারি তারিখ · Delivery date (optional)<input name="delivery_date" type="date" value="{{ old('delivery_date',$job->delivery_date?->format('Y-m-d')) }}" :min="date"></label>
     <label class="field">নোট · Notes (optional)<input name="notes" type="text" value="{{ old('notes',$job->notes) }}" placeholder="Optional note..."></label>
+</div>
+<div class="border-t border-line p-5">
+    <x-additional-costs-input
+        :items="$job->additional_costs ?? []"
+        :presets="['Carrying Cost', 'Labour Cost']"
+        title="নিটিং অতিরিক্ত খরচ · Knitting Additional Costs (Optional)"
+        subtitle="নিটিংয়ের গাড়ি ভাড়া, লেবার বা অন্যান্য খরচ যোগ করুন · Add carrying, labour, or other knitting costs."
+        :currency="$currency ?? null"
+    />
 </div>
 </section>
 <div class="flex justify-end gap-3"><a class="btn btn-secondary" href="{{ route('knitting-jobs.index') }}">Cancel</a><button class="btn btn-primary" :disabled="!selected.length || overStockYarns().length > 0">{{ $job->exists ? 'Save shipment changes' : 'Assign shipment' }}</button></div>

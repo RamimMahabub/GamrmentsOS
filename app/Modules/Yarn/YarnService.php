@@ -3,6 +3,7 @@
 namespace App\Modules\Yarn;
 
 use App\Models\Yarn;
+use App\Support\AdditionalCosts;
 use App\Support\Decimal as D;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +17,8 @@ final class YarnService
         return DB::transaction(function () use ($data, $yarn): Yarn {
             $yarn = $yarn ? Yarn::lockForUpdate()->findOrFail($yarn->id) : new Yarn;
             $yarn->fill(collect($data)->only(['name', 'yarn_type', 'country_of_origin', 'price_per_kg', 'price_unit', 'bag_size_kg', 'bag_size_unit'])->all());
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
+            $yarn->additional_costs = $additionalCosts !== [] ? $additionalCosts : null;
             if (! empty($data['movement_date'])) {
                 $yarn->yarn_date = $data['movement_date'];
             }

@@ -13,6 +13,7 @@ class SewingJob extends AuditedModel
         return [
             'sewing_date' => 'date',
             'rate_per_dozen' => 'decimal:6',
+            'additional_costs' => 'array',
         ];
     }
 

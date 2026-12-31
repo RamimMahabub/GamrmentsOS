@@ -16,10 +16,10 @@
         <div class="rounded-xl border border-line bg-surface p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
             <div class="text-xs text-ink leading-relaxed">
                 <strong class="font-bold">সহজ হিসাব নিয়ম · How expenses work:</strong>
-                এই মাসের <strong>“সব লটে ভাগ”</strong> খরচগুলো ওই মাসে কাটিং থেকে প্যাকিং পর্যন্ত চলা সব পিসে (স্যান্ডো + আন্ডারপ্যান্টস) সমান হারে ভাগ হয়। আর <strong>“নির্দিষ্ট লটের খরচ”</strong> সরাসরি শুধু ওই লটে যোগ হয়।
+                এই মাসের <strong>“সব লটে ভাগ”</strong> খরচগুলো শুধু ওই মাসে প্যাকিং হওয়া সব পিসে (স্যান্ডো + আন্ডারপ্যান্টস) সমান হারে ভাগ হয়। আর <strong>“নির্দিষ্ট লটের খরচ”</strong> সরাসরি শুধু ওই লটে যোগ হয়।
             </div>
             <div class="inline-flex items-center gap-2 rounded-lg bg-raised px-3 py-1.5 text-xs">
-                <span class="text-muted">চলতি মাসে পিস ({{ $selectedMonth }}):</span>
+                <span class="text-muted">প্যাকিং পিস ({{ $selectedMonth }}):</span>
                 <strong class="font-bold text-ink">{{ number_format($activePiecesInMonth) }} pcs</strong>
                 <span class="text-line">·</span>
                 <span class="text-muted">পিস প্রতি ভাগের হার:</span>

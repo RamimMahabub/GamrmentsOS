@@ -2,10 +2,29 @@
     @csrf
     <input type="hidden" name="current_step" value="{{ $step }}">
     <input type="hidden" name="workflow" :value="workflow">
+    @php
+        $stationSewingRates = \App\Models\Setting::getValue('sewing_rates', []);
+        $stationDefaultRate = (string) ($stationSewingRates[$step] ?? '0');
+        if ((float) $stationDefaultRate <= 0) {
+            $stationSubMeta = collect(\App\Support\UnderpantsSewingConfig::allSubSteps())->firstWhere('key', $step);
+            $stationDefaultRate = (string) ($stationSubMeta['rate'] ?? '0');
+        }
+        $stationCurrency = \App\Models\Setting::getValue('currency_label', '৳');
+    @endphp
     <div class="sewing-inline-meta">
         <label class="field">Date<input type="date" required name="sewing_date" value="{{ now()->toDateString() }}"></label>
         <label class="field">Staff<select required name="staff_id"><option value="">Choose staff</option>@foreach($staffs as $staff)<option value="{{ $staff->id }}">{{ $staff->name }}</option>@endforeach</select></label>
+        <label class="field">Rate / Doz ({{ $stationCurrency }})<input type="number" step="0.01" min="0" name="rate_per_dozen" placeholder="Def: {{ $stationCurrency }}{{ number_format((float) $stationDefaultRate, 2) }}"></label>
         <label class="field sewing-inline-notes">Notes<input type="text" name="notes" placeholder="Optional handoff note"></label>
+    </div>
+    <div class="mb-2">
+        <x-additional-costs-input
+            :items="[]"
+            :presets="['Carrying Cost', 'Labour Cost']"
+            title="{{ strtoupper(str_replace('_', ' ', $step)) }} Additional Costs (Optional)"
+            :currency="$stationCurrency"
+            :compact="true"
+        />
     </div>
     <section class="panel sewing-stage-panel">
         <div class="sewing-stage-header">

@@ -14,6 +14,7 @@ class KnittingJob extends AuditedModel
             'entry_date' => 'date',
             'delivery_date' => 'date',
             'rate_per_kg' => 'decimal:6',
+            'additional_costs' => 'array',
         ];
     }
 

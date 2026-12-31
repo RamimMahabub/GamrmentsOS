@@ -28,11 +28,18 @@
 <th class="border border-line">অবস্থা · Status</th>
 <th class="number border border-line">পরিমাণ · Dozen / Pc</th>
 <th class="number border border-line">{{ $type === 'neck' ? 'Body input weight' : 'মোট ইনপুট · Input' }}</th>
-<th class="number border border-line">কাটিং · Cut (kg)</th>
+<th class="number border border-line">কাটিং · Cut</th>
 <th class="number border border-line">ফেরত কাপড় · Return fabric</th>
-<th class="number border border-line">অপচয় / ঝুট · Waste / Jhut (kg)</th>
+<th class="number border border-line">অপচয় / ঝুট · Waste / Jhut</th>
 </tr></thead>
 <tbody>
+@php
+    $grandInputKg = 0;
+    $grandCutKg = 0;
+    $grandRemKg = 0;
+    $grandWasteKg = 0;
+    $grandAnyDone = false;
+@endphp
 @foreach($grouped as $gIndex => $groupRows)
 @php
     $first = $groupRows->first();
@@ -41,6 +48,13 @@
     $remKg = $groupRows->sum(fn ($r) => (float) ($r->remaining_fabric_kg ?? 0));
     $allDone = $groupRows->contains(fn ($r) => $r->cut_weight_kg !== null);
     $pieces = \App\Support\Decimal::sum($groupRows->map(fn ($r) => \App\Support\CuttingQuantity::pieces($r)));
+    $grandInputKg += $inputKg;
+    if ($t['completed_count']) {
+        $grandAnyDone = true;
+        $grandCutKg += (float) $t['cut_weight_kg'];
+        $grandRemKg += $remKg;
+        $grandWasteKg += (float) $t['waste_kg'];
+    }
 @endphp
 <tr class="{{ $loop->even ? 'row-even bg-[#f7f9fc]' : 'bg-white' }}">
 <td class="border border-line"><a class="link font-semibold" href="{{ route('lots.show', $first->lot_id) }}">{{ $first->lot->lot_number }}</a>@if($type === 'neck' && $first->sourceBodyRow)<a class="link block text-xs" href="{{ route('cutting.body.show', $first->sourceBodyRow->cutting_job_id) }}">Body #{{ $first->sourceBodyRow->cutting_job_id }}</a>@endif</td>
@@ -50,12 +64,67 @@
 <td class="border border-line"><span class="pill">{{ $allDone ? 'সম্পন্ন · Done' : 'বাকি · Pending' }}</span></td>
 <td class="number border border-line font-semibold">{{ $t['completed_count'] ? ($type === 'neck' ? \App\Support\CuttingQuantity::display($pieces) : $t['dozens'].' doz') : '—' }}</td>
 <td class="number border border-line"><div>{{ \App\Support\Decimal::display((string) $inputKg) }} kg</div><div class="hint">{{ $toLb($inputKg) }} lb</div></td>
-<td class="number border border-line font-semibold">{{ $t['completed_count'] ? $t['cut_weight_kg'].' kg' : '—' }}</td>
-<td class="number border border-line">{{ $t['completed_count'] ? \App\Support\Decimal::display((string) $remKg).' kg' : '—' }}</td>
-<td class="number border border-line text-rose-700">{{ $t['completed_count'] ? $t['waste_kg'].' kg' : '—' }}</td>
+<td class="number border border-line">
+    @if($t['completed_count'])
+        <div class="font-semibold">{{ $t['cut_weight_kg'] }} kg</div>
+        <div class="hint">{{ $toLb($t['cut_weight_kg']) }} lb</div>
+    @else
+        —
+    @endif
+</td>
+<td class="number border border-line">
+    @if($t['completed_count'])
+        <div>{{ \App\Support\Decimal::display((string) $remKg) }} kg</div>
+        <div class="hint">{{ $toLb($remKg) }} lb</div>
+    @else
+        —
+    @endif
+</td>
+<td class="number border border-line">
+    @if($t['completed_count'])
+        <div class="font-semibold text-rose-700">{{ $t['waste_kg'] }} kg <span class="text-xs font-normal text-muted">({{ $t['waste_percent'] }}%)</span></div>
+        <div class="hint">{{ $toLb($t['waste_kg']) }} lb</div>
+    @else
+        —
+    @endif
+</td>
 </tr>
 @endforeach
-</tbody></table></div>
+</tbody>
+@if($grouped->isNotEmpty())
+@php $grandWastePct = $grandInputKg > 0 && $grandAnyDone ? \App\Support\WasteCalculator::percent((string) $grandInputKg, (string) $grandCutKg) : null; @endphp
+<tfoot>
+<tr class="bg-[#eef3e8] font-semibold">
+<td colspan="{{ $tracksRollWeights ? 6 : 5 }}" class="border border-line text-right">সর্বমোট · Total</td>
+<td class="number border border-line"><div>{{ \App\Support\Decimal::display((string) $grandInputKg) }} kg</div><div class="hint font-normal">{{ $toLb($grandInputKg) }} lb</div></td>
+<td class="number border border-line">
+    @if($grandAnyDone)
+        <div>{{ \App\Support\Decimal::display((string) $grandCutKg) }} kg</div>
+        <div class="hint font-normal">{{ $toLb($grandCutKg) }} lb</div>
+    @else
+        —
+    @endif
+</td>
+<td class="number border border-line">
+    @if($grandAnyDone)
+        <div>{{ \App\Support\Decimal::display((string) $grandRemKg) }} kg</div>
+        <div class="hint font-normal">{{ $toLb($grandRemKg) }} lb</div>
+    @else
+        —
+    @endif
+</td>
+<td class="number border border-line">
+    @if($grandAnyDone)
+        <div class="text-rose-700">{{ \App\Support\Decimal::display((string) $grandWasteKg) }} kg @if($grandWastePct !== null)<span class="text-xs font-normal text-muted">({{ $grandWastePct }}%)</span>@endif</div>
+        <div class="hint font-normal">{{ $toLb($grandWasteKg) }} lb</div>
+    @else
+        —
+    @endif
+</td>
+</tr>
+</tfoot>
+@endif
+</table></div>
 </section>
 
 @if($tracksRollWeights)
@@ -87,9 +156,9 @@
 <td class="number border border-line font-semibold">{{ $type === 'neck' ? \App\Support\CuttingQuantity::display(\App\Support\CuttingQuantity::pieces($row)) : ($row->dozens ?? '—') }}</td>
 <td class="number border border-line">{{ $row->weight_per_dozen === null ? '—' : $row->weight_per_dozen.' '.$row->weight_unit }}@if($row->weight_is_automatic)<span class="hint block">Auto</span>@endif</td>
 <td class="number border border-line">{{ $row->cut_weight_kg === null ? '—' : $row->remaining_fabric.' '.$row->remaining_fabric_unit }}</td>
-<td class="number border border-line">{{ $row->roll_weight_kg ?? '—' }}</td>
-<td class="number border border-line font-semibold">{{ $row->cut_weight_kg ?? '—' }}</td>
-<td class="number border border-line text-rose-700">{{ $row->waste_kg ?? '—' }}</td>
+<td class="number border border-line">@if($row->roll_weight_kg !== null)<div>{{ $row->roll_weight_kg }} kg</div><div class="hint">{{ $toLb($row->roll_weight_kg) }} lb</div>@else — @endif</td>
+<td class="number border border-line">@if($row->cut_weight_kg !== null)<div class="font-semibold">{{ $row->cut_weight_kg }} kg</div><div class="hint">{{ $toLb($row->cut_weight_kg) }} lb</div>@else — @endif</td>
+<td class="number border border-line">@if($row->waste_kg !== null)<div class="text-rose-700">{{ $row->waste_kg }} kg</div><div class="hint">{{ $toLb($row->waste_kg) }} lb</div>@else — @endif</td>
 <td class="number border border-line">{{ $row->waste_percent !== null ? $row->waste_percent.'%' : '—' }}</td>
 </tr>
 @endforeach

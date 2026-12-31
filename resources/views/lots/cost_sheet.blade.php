@@ -195,6 +195,13 @@
                             <td>
                                 <strong class="text-ink">1. Raw Material · Yarn</strong>
                                 <span class="hint block text-[11px]">{{ count($yarn['details']) }} yarn DIA consumption line(s)</span>
+                                @if(!empty($yarn['additional_items']))
+                                    <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                        @foreach($yarn['additional_items'] as $ai)
+                                            <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td>
                                 {{ \App\Support\Decimal::sum(collect($yarn['details'])->pluck('quantity_kg')) }} kg yarn issued
@@ -217,6 +224,13 @@
                             <td>
                                 <strong class="text-ink">2. Mill Labor · Knitting</strong>
                                 <span class="hint block text-[11px]">{{ $lot->knittingJob?->company?->name ?? 'Knitting Partner' }}</span>
+                                @if(!empty($knit['additional_items']))
+                                    <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                        @foreach($knit['additional_items'] as $ai)
+                                            <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $knitKg }} kg fabric produced</td>
                             <td class="number text-xs text-muted">
@@ -239,6 +253,13 @@
                             <td>
                                 <strong class="text-ink">3. Mill Labor · Dyeing</strong>
                                 <span class="hint block text-[11px]">{{ $lot->dyeingJobs->first()?->company?->name ?? 'Dyeing Partner' }} ({{ count($dye['details']) }} roll lines)</span>
+                                @if(!empty($dye['additional_items']))
+                                    <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                        @foreach($dye['additional_items'] as $ai)
+                                            <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $dyeKg }} kg dyed returned</td>
                             <td class="number text-xs text-muted">
@@ -267,6 +288,13 @@
                                     Body &amp; Neck cutting steps
                                 @endif
                             </span>
+                            @if(!empty($cut['additional_items']))
+                                <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                    @foreach($cut['additional_items'] as $ai)
+                                        <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td>
                             @foreach($cut['details'] as $c)
@@ -296,6 +324,13 @@
                                     8 stations: Fold, Lock, Down, Neck Join/Finishing, QC 1, Iron, QC 2
                                 @endif
                             </span>
+                            @if(!empty($sew['additional_items']))
+                                <div class="mt-1 space-y-0.5 text-[11px] text-muted">
+                                    @foreach($sew['additional_items'] as $ai)
+                                        <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td>
                             {{ count($sew['details']) }} station operations recorded
@@ -336,8 +371,18 @@
                     @endphp
                     <tr>
                         <td>
-                            <strong class="text-ink">Packaging Materials · প্যাকিং সামগ্রী</strong>
-                            <span class="hint block text-[11px]">Poly bags, stickers, packet bags</span>
+                            <strong class="text-ink">Packaging Materials &amp; Labor · প্যাকিং</strong>
+                            <span class="hint block text-[11px]">Poly bags, stickers, packet bags{{ ((float) ($pck['labor_cost'] ?? 0)) > 0 ? ' + Packing labor' : '' }}</span>
+                            @if(((float) ($pck['labor_cost'] ?? 0)) > 0)
+                                <div class="mt-1 text-[11px] text-muted">+ Packing Labor: <strong>{{ $currency }}{{ number_format((float) $pck['labor_cost'], 2) }}</strong></div>
+                            @endif
+                            @if(!empty($pck['additional_items']))
+                                <div class="mt-0.5 space-y-0.5 text-[11px] text-muted">
+                                    @foreach($pck['additional_items'] as $ai)
+                                        <div>+ {{ $ai['label'] }}: <strong>{{ $currency }}{{ number_format((float) $ai['amount'], 2) }}</strong></div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td>
                             {{ count($pck['details']) }} material lines consumed
@@ -379,7 +424,7 @@
                     <tr>
                         <td>
                             <strong class="text-ink">9. কারখানার খরচ · Factory Overhead &amp; Shared Expenses</strong>
-                            <span class="hint block text-[11px]">কাটিং শুরু হওয়ার মাস থেকে প্রতি পিস অনুপাতে হিসাব ({{ $ovh['period_month'] ?: 'এখনো কাটিং শুরু হয়নি' }})</span>
+                            <span class="hint block text-[11px]">প্যাকিংয়ের মাস অনুযায়ী প্রতি প্যাকড পিস অনুপাতে হিসাব ({{ $ovh['period_month'] ?: 'এখনো প্যাকিং হয়নি' }})</span>
                             @if(!empty($ovh['details']))
                                 <div class="mt-1 space-y-0.5 text-[11px] text-muted">
                                     @foreach($ovh['details'] as $od)

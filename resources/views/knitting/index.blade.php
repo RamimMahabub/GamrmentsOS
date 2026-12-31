@@ -43,7 +43,11 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @php $totalInput = 0; $totalOutput = 0; @endphp
+                    @php
+                        $totalInput = 0;
+                        $totalOutput = 0;
+                        $toLb = fn (string|int|float $kg): string => \App\Support\Decimal::display((string) ((float) $kg * 2.20462262185));
+                    @endphp
                     @forelse($jobs as $index => $job)
                         @php
                             $totals = \App\Support\JobTotals::knitting($job);
@@ -60,14 +64,21 @@
                                 <div class="font-semibold text-ink">{{ $job->company?->name ?? '—' }}</div>
                                 <div class="text-xs text-muted">{{ $job->yarnLinks->map(fn ($l) => $l->yarn?->name)->filter()->implode(', ') ?: '—' }}</div>
                             </td>
-                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                {{ \App\Support\Decimal::display($totals['input']) }} <span class="text-xs font-normal text-muted">kg</span>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                <div>{{ \App\Support\Decimal::display($totals['input']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['input']) }} lb</div>
                             </td>
-                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                {{ \App\Support\Decimal::display($totals['output']) }} <span class="text-xs font-normal text-muted">kg</span>
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                <div>{{ \App\Support\Decimal::display($totals['output']) }} <span class="text-xs font-normal text-muted">kg</span></div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['output']) }} lb</div>
                             </td>
-                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums">
-                                {{ $totals['waste'] !== null ? number_format((float) $totals['waste'], 2).'%' : '—' }}
+                            <td class="border border-line px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                @if($totals['waste'] !== null)
+                                    <div class="text-rose-700">{{ \App\Support\Decimal::display($totals['waste_kg']) }} <span class="text-xs font-normal">kg</span> <span class="text-xs font-normal text-muted">({{ number_format((float) $totals['waste'], 2) }}%)</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($totals['waste_kg']) }} lb</div>
+                                @else
+                                    —
+                                @endif
                             </td>
                             <td class="border border-line px-3 py-2.5 text-center">
                                 <div class="inline-flex items-center gap-1.5">
@@ -86,12 +97,29 @@
                     @endforelse
                 </tbody>
                 @if($jobs->count())
+                    @php
+                        $totalWasteKg = \App\Support\Decimal::scale(\App\Support\Decimal::of((string) $totalInput)->minus((string) $totalOutput));
+                        $totalWastePct = $totalInput > 0 ? \App\Support\WasteCalculator::percent((string) $totalInput, (string) $totalOutput) : null;
+                    @endphp
                     <tfoot>
                         <tr class="bg-raised/90 font-bold text-ink">
                             <td colspan="4" class="border border-line px-3 py-3 text-right">সর্বমোট · Total</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display((string) $totalInput) }} kg</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ \App\Support\Decimal::display((string) $totalOutput) }} kg</td>
-                            <td class="border border-line px-3 py-3 text-right tabular-nums">{{ $totalInput > 0 ? number_format((float) \App\Support\WasteCalculator::percent((string) $totalInput, (string) $totalOutput), 2).'%' : '—' }}</td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display((string) $totalInput) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($totalInput) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                <div>{{ \App\Support\Decimal::display((string) $totalOutput) }} kg</div>
+                                <div class="text-[11px] font-normal text-muted">{{ $toLb($totalOutput) }} lb</div>
+                            </td>
+                            <td class="border border-line px-3 py-3 text-right tabular-nums">
+                                @if($totalWastePct !== null)
+                                    <div class="text-rose-700">{{ \App\Support\Decimal::display($totalWasteKg) }} kg <span class="text-xs font-normal text-muted">({{ number_format((float) $totalWastePct, 2) }}%)</span></div>
+                                    <div class="text-[11px] font-normal text-muted">{{ $toLb($totalWasteKg) }} lb</div>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td class="border border-line px-3 py-3"></td>
                         </tr>
                     </tfoot>

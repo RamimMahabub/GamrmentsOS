@@ -134,7 +134,11 @@ class Lot extends AuditedModel
             ->get();
 
         foreach ($rolls as $roll) {
-            $used = Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg'));
+            $used = Decimal::of(Decimal::sum($roll->cuttingRows->pluck('roll_weight_kg')))
+                ->minus(Decimal::sum($roll->cuttingRows->pluck('remaining_fabric_kg')));
+            if ($used->isNegative()) {
+                $used = Decimal::of('0');
+            }
             if (Decimal::of($roll->weight_kg)->minus($used)->isPositive()) {
                 return true;
             }

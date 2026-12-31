@@ -13,6 +13,7 @@ class CuttingJob extends AuditedModel
         return [
             'cutting_date' => 'date',
             'rate_per_dozen' => 'decimal:6',
+            'additional_costs' => 'array',
         ];
     }
 

@@ -12,6 +12,7 @@ use App\Models\Yarn;
 use App\Modules\Companies\CompanyService;
 use App\Modules\Dyeing\FabricAvailability;
 use App\Modules\Yarn\StockLedger;
+use App\Support\AdditionalCosts;
 use App\Support\Decimal as D;
 use App\Support\WasteCalculator;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,17 @@ final class KnittingService
             } else {
                 $lot = $this->lots->create($selectedYarns, $data['entry_date'], $productType);
             }
-            $job->fill(['lot_id' => $lot->id, 'company_id' => $data['company_id'], 'entry_date' => $data['entry_date'], 'delivery_date' => $data['delivery_date'] ?? null, 'input_unit' => $data['input_unit'], 'rate_per_kg' => $data['rate_per_kg'] ?? null, 'notes' => $data['notes'] ?? null]);
+            $additionalCosts = AdditionalCosts::normalize($data['additional_costs'] ?? null);
+            $job->fill([
+                'lot_id' => $lot->id,
+                'company_id' => $data['company_id'],
+                'entry_date' => $data['entry_date'],
+                'delivery_date' => $data['delivery_date'] ?? null,
+                'input_unit' => $data['input_unit'],
+                'rate_per_kg' => $data['rate_per_kg'] ?? null,
+                'additional_costs' => $additionalCosts !== [] ? $additionalCosts : null,
+                'notes' => $data['notes'] ?? null,
+            ]);
             $job->save();
             $job->yarnLinks()->get()->each->delete();
             foreach ($selected as $id) {
