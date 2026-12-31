@@ -5,6 +5,12 @@
                 <a class="btn btn-secondary text-xs" href="{{ route('lots.show', $lot) }}">
                     &larr; Back to Lot Journey
                 </a>
+                <button type="button"
+                        class="btn btn-primary text-xs"
+                        data-excel-multi
+                        data-excel-title="লট {{ $lot->lot_number }} · সম্পূর্ণ খরচ হিসাব · Cost Sheet">
+                    সব হিসাব এক্সেল · Export Full Cost Sheet
+                </button>
                 <button type="button" class="btn btn-secondary text-xs" onclick="window.print()">
                     Print Cost Sheet
                 </button>

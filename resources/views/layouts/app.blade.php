@@ -105,6 +105,7 @@
             </footer>
         </main>
     </div>
+    <x-excel-preview-modal/>
     @livewireScriptConfig
 </body>
 </html>

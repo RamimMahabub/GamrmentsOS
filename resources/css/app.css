@@ -2758,4 +2758,33 @@
         font-weight: 500;
         color: #c5c7d0;
     }
+
+    .excel-export-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.3125rem 0.6875rem;
+        border-radius: 0.5rem;
+        border: 1px solid #bfd179;
+        background: #f4f9dc;
+        color: #2c3800;
+        font-size: 11.5px;
+        font-weight: 700;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+    }
+
+    .excel-export-btn:hover {
+        background: #e9f4b8;
+        border-color: #9cb53f;
+        transform: translateY(-0.5px);
+    }
+
+    @media print {
+        .excel-export-btn {
+            display: none !important;
+        }
+    }
 }
